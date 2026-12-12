@@ -15,7 +15,7 @@
 
 {{-- Preview row of the context sidebar; the preview opens in its own (named,
      reused) tab — apps often refuse to be framed. --}}
-<div class="ag-env ag-env-tile" x-data="{ log: @js($demo?->status === DemoStatus::Failed) }" :class="{ 'is-wide': log }" @if ($building) wire:poll.3s @endif>
+<div class="ag-env ag-env-tile" x-data="{ log: @js($demo?->status === DemoStatus::Failed) }" :class="{ 'is-wide': log }" x-on:argos-workspace-changed.window="$wire.$refresh()" @if ($building) wire:poll.3s @endif>
     <div class="ag-env-row">
         <span class="ag-env-icon"><x-ag.icon name="globe" :size="16" /></span>
         <span class="ag-env-name">{{ __('workspaces.tabs.preview') }}</span>

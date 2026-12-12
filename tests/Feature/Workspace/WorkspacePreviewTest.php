@@ -147,6 +147,13 @@ class WorkspacePreviewTest extends TestCase
         Queue::assertPushed(DeployWorkspaceDemoJob::class, fn ($job) => $job->taskId === $this->task->id);
     }
 
+    public function test_the_panel_rerenders_when_the_workspace_starts_or_stops(): void
+    {
+        Livewire::actingAs($this->editor)
+            ->test(PreviewPanel::class, ['workspaceId' => $this->workspace->id, 'taskId' => $this->task->id])
+            ->assertSeeHtml('x-on:argos-workspace-changed.window="$wire.$refresh()"');
+    }
+
     public function test_the_panel_shows_live_previews_with_their_actions(): void
     {
         Demo::factory()->create(['task_id' => $this->task->id, 'status' => DemoStatus::Live, 'ttl_until' => now()->addDay(), 'build_log' => 'built ok']);
