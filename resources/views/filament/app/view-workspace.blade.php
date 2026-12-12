@@ -141,7 +141,7 @@
     <aside class="ag-context" aria-label="{{ __('workspaces.focus.context') }}">
         <button type="button" class="ag-icon-btn ag-drawer-close" x-on:click="drawer = false" aria-label="{{ __('workspaces.focus.close_context') }}" title="{{ __('workspaces.focus.close_context') }}"><x-ag.icon name="x" :size="18" :stroke="2" /></button>
         <div x-show="!review">
-            @livewire('workspace.context-panel', ['workspaceId' => $workspace->id], key('context-'.$workspace->id))
+            @livewire('workspace.context-panel', ['workspaceId' => $workspace->id, 'taskId' => $this->taskId], key('context-'.$workspace->id))
         </div>
         <div x-show="review" x-cloak class="ag-review-host">
             @livewire('workspace.review-panel', ['workspaceId' => $workspace->id], key('review-'.$workspace->id))
