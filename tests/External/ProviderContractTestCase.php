@@ -7,7 +7,6 @@ namespace Tests\External;
 use App\Enums\GitProvider;
 use App\Services\GitProvider\Contracts\GitProviderContract;
 use App\Services\GitProvider\PullRequestInfo;
-use App\Services\GitProvider\RemoteBranchValidator;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\Process\Process;
@@ -154,19 +153,22 @@ abstract class ProviderContractTestCase extends TestCase
         );
     }
 
-    public function test_remote_branch_validator_finds_default_branch(): void
+    public function test_default_branch_is_visible_through_ls_remote(): void
     {
-        $validator = new RemoteBranchValidator;
-
-        $result = $validator->validate(
+        $authUrl = AuthenticatedCloneUrl::build(
+            $this->config->providerKey,
             $this->config->repoCloneUrl,
-            $this->config->defaultBranch,
             $this->token(),
         );
 
-        $this->assertTrue(
-            $result['ok'],
-            'RemoteBranchValidator::validate() schlug fehl: '.($result['error'] ?? '(keine Fehlermeldung)')
+        $process = new Process(['git', 'ls-remote', '--exit-code', '--heads', $authUrl, $this->config->defaultBranch], sys_get_temp_dir());
+        $process->setTimeout(30);
+        $process->run();
+
+        $this->assertSame(
+            0,
+            $process->getExitCode(),
+            "git ls-remote fehlgeschlagen.\nstderr:\n".AuthenticatedCloneUrl::scrub($process->getErrorOutput())
         );
     }
 
