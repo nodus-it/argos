@@ -11,6 +11,7 @@ use App\Enums\WorkspaceStatus;
 use App\Events\Workspace\WorkspaceStarted;
 use App\Integrations\WorkspaceDaemon\Requests\InitWorkspace;
 use App\Integrations\WorkspaceDaemon\Requests\StopTask;
+use App\Jobs\Workspace\DrainSessionQueueJob;
 use App\Jobs\Workspace\PrepareTaskJob;
 use App\Models\Demo;
 use App\Models\Task;
@@ -117,6 +118,20 @@ class WorkspaceProvisionerTest extends TestCase
 
         Bus::assertDispatchedTimes(PrepareTaskJob::class, 1);
         Bus::assertDispatched(PrepareTaskJob::class, fn (PrepareTaskJob $job): bool => $job->taskId === $waiting->id);
+    }
+
+    public function test_boot_hands_free_sessions_to_tasks_still_waiting_for_one(): void
+    {
+        Event::fake([WorkspaceStarted::class]);
+        Bus::fake([DrainSessionQueueJob::class]);
+        $this->bindDocker();
+        Saloon::fake([InitWorkspace::class => MockResponse::make(['status' => 'ready'])]);
+        $workspace = Workspace::factory()->create(['status' => WorkspaceStatus::Starting]);
+        Task::factory()->create(['workspace_id' => $workspace->id, 'status' => TaskStatus::Active, 'queued_at' => now()->subMinutes(5)]);
+
+        app(WorkspaceProvisioner::class)->boot($workspace);
+
+        Bus::assertDispatched(DrainSessionQueueJob::class, fn (DrainSessionQueueJob $job): bool => $job->workspaceId === $workspace->id);
     }
 
     public function test_init_failures_mark_the_workspace_failed_with_a_readable_message(): void
