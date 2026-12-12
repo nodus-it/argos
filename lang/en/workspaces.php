@@ -522,6 +522,7 @@ return [
         'load_older' => 'Load older messages',
         'cost' => 'Cost',
         'resume' => 'Resume session',
+        'session_resting' => 'The session is resting. Just keep writing — it resumes on its own.',
         'session_ended' => 'The session ended.',
         'usage_limit' => 'The subscription of :agent hit its usage limit. Available again :time.',
         'usage_limit_unknown' => 'soon',
