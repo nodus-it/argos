@@ -23,8 +23,8 @@ const PATH_KEYS: Record<string, string[]> = {
 /** Paths a task may always touch besides its worktree. */
 const ALWAYS_ALLOWED = ['/tmp'];
 
-/** The first path of the tool input that lies outside `root`, or null. */
-export function outsidePath(toolName: string, input: unknown, root: string): string | null {
+/** The first path of the tool input that lies outside `root` and `allowed`, or null. */
+export function outsidePath(toolName: string, input: unknown, root: string, allowed: readonly string[] = []): string | null {
     const keys = PATH_KEYS[toolName];
     if (keys === undefined || input === null || typeof input !== 'object') {
         return null;
@@ -35,7 +35,7 @@ export function outsidePath(toolName: string, input: unknown, root: string): str
             continue;
         }
         const absolute = resolve(root, value);
-        if (!within(absolute, root) && !ALWAYS_ALLOWED.some((allowed) => within(absolute, allowed))) {
+        if (!within(absolute, root) && ![...ALWAYS_ALLOWED, ...allowed].some((dir) => within(absolute, dir))) {
             return absolute;
         }
     }
@@ -50,8 +50,8 @@ function within(path: string, root: string): boolean {
 }
 
 /** A PreToolUse hook answer for the SDK. */
-export function guardDecision(toolName: string, input: unknown, root: string, mode: GuardMode): { decision: GuardMode; reason: string } | null {
-    const path = outsidePath(toolName, input, root);
+export function guardDecision(toolName: string, input: unknown, root: string, mode: GuardMode, allowed: readonly string[] = []): { decision: GuardMode; reason: string } | null {
+    const path = outsidePath(toolName, input, root, allowed);
     if (path === null) {
         return null;
     }

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import type { Options, PermissionMode, PermissionResult, PermissionUpdate, SDKUserMessage, EffortLevel } from '@anthropic-ai/claude-agent-sdk';
 import { ApprovalRegistry } from './approvals.js';
-import { applyClaudeBin, claudeChildEnv, type SessionEnvironment } from './claudeEnv.js';
+import { agentConfigDir, applyClaudeBin, claudeChildEnv, type SessionEnvironment } from './claudeEnv.js';
 import type { EventSink, PendingEvent, TaskState } from './events.js';
 import { guardDecision, type GuardMode } from './guard.js';
 import { InputQueue } from './inputQueue.js';
@@ -223,6 +224,8 @@ export class TaskSession {
 
         const root = this.params.cwd;
         const guard = this.params.guard;
+        // Plan mode writes the plan file into the agent's config dir.
+        const allowed = [join(agentConfigDir(this.environment, this.params.agentId), 'plans')];
         const options: Options = {
             cwd: root,
             includePartialMessages: true,
@@ -239,7 +242,7 @@ export class TaskSession {
                         hooks: [
                             async (input) => {
                                 const pre = input as { tool_name?: string; tool_input?: unknown };
-                                const verdict = guardDecision(pre.tool_name ?? '', pre.tool_input, root, guard);
+                                const verdict = guardDecision(pre.tool_name ?? '', pre.tool_input, root, guard, allowed);
 
                                 return verdict === null
                                     ? {}
