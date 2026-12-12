@@ -4,36 +4,32 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Enums\AutoTaskState;
+use App\Jobs\CheckPlanApprovalJob;
 use App\Models\ExternalIssueLink;
-use App\Services\IssueTracker\PlanApprovalService;
 use Illuminate\Console\Command;
 
-/** Polls 👍 reactions on plan comments of issue-started automatic runs. */
+/** Queues a 👍 check for every plan comment of an issue-started automatic run. */
 class CheckPlanApprovalsCommand extends Command
 {
     protected $signature = 'argos:check-plan-approvals';
 
     protected $description = 'Approve waiting plans of issue-started automatic runs that got a 👍 on the issue';
 
-    public function __construct(private readonly PlanApprovalService $service)
-    {
-        parent::__construct();
-    }
-
     public function handle(): int
     {
-        $approved = 0;
+        $queued = 0;
         ExternalIssueLink::query()
-            ->with('binding')
             ->whereNotNull('plan_comment_id')
             ->whereNotNull('task_id')
-            ->each(function (ExternalIssueLink $link) use (&$approved): void {
-                if ($this->service->check($link)) {
-                    $approved++;
-                }
+            ->whereHas('task', fn ($q) => $q->where('auto_state', AutoTaskState::AwaitingPlanApproval->value))
+            ->pluck('id')
+            ->each(function (string $id) use (&$queued): void {
+                CheckPlanApprovalJob::dispatch($id);
+                $queued++;
             });
 
-        $this->info("Approved {$approved} plan(s).");
+        $this->info("Queued {$queued} plan check(s).");
 
         return self::SUCCESS;
     }

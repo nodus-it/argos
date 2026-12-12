@@ -11,6 +11,7 @@ use App\Enums\TaskProviderMode;
 use App\Enums\TaskProviderSyncStatus;
 use App\Enums\WorkspaceRole;
 use App\Enums\WorkspaceStatus;
+use App\Jobs\CheckPlanApprovalJob;
 use App\Jobs\Workspace\ProvisionWorkspaceJob;
 use App\Jobs\Workspace\StopWorkspaceJob;
 use App\Models\AgentCredential;
@@ -128,11 +129,24 @@ class IssueTriggerTest extends TestCase
         $this->mock(GitServiceFactory::class)->shouldReceive('forWorkspace')->andReturn($git);
 
         // Through the scheduled command, so its query runs against the real schema.
-        $this->artisan('argos:check-plan-approvals')->expectsOutput('Approved 1 plan(s).')->assertSuccessful();
+        $this->artisan('argos:check-plan-approvals')->expectsOutput('Queued 1 plan check(s).')->assertSuccessful();
 
         $this->assertSame(AutoTaskState::Done, Task::query()->sole()->auto_state);
         $this->assertFalse(app(PlanApprovalService::class)->check($link->fresh()), 'nothing waits any more');
         FakeWorkspaceDaemon::$gateOutcome = 'fail';
+    }
+
+    public function test_the_scheduled_check_leaves_the_approval_to_a_queue_worker(): void
+    {
+        $this->runInline();
+        $link = $this->ingest();
+        Queue::fake([CheckPlanApprovalJob::class]);
+        $this->tracker->shouldReceive('getCommentReactions')->never();
+
+        $this->artisan('argos:check-plan-approvals')->assertSuccessful();
+
+        Queue::assertPushed(CheckPlanApprovalJob::class, fn (CheckPlanApprovalJob $job): bool => $job->linkId === $link->id);
+        $this->assertSame(AutoTaskState::AwaitingPlanApproval, Task::query()->sole()->auto_state);
     }
 
     public function test_reactions_without_write_access_do_nothing(): void
