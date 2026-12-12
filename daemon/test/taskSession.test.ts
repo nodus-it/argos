@@ -459,6 +459,34 @@ describe('TaskSession', () => {
         const denied = await preToolUse({ guard: 'deny' }, 'Read', { file_path: '../other/.env' });
         expect(denied.hookSpecificOutput).toMatchObject({ permissionDecision: 'deny' });
     });
+    it("lets plan mode write the plan into the agent's own plans folder", async () => {
+        // Outside /tmp, which the guard always allows.
+        const agentsDir = mkdtempSync(join(process.cwd(), '.test-agents-'));
+        try {
+            const { factory, queries } = fakeFactory(echo);
+            const session = new TaskSession('task_1', { ...params, guard: 'deny' }, (e) => events.push(e), new ApprovalRegistry(), factory, {
+                workspaceDir: dir,
+                agentsDir,
+                baseEnv: { PATH: '/usr/bin' },
+            });
+            session.start();
+            await waitFor(() => ofType('session.started').length >= 1);
+            const hook = queries[0]!.options.hooks!.PreToolUse![0]!.hooks[0]!;
+            const decide = async (toolName: string, filePath: string) =>
+                (await hook(
+                    { hook_event_name: 'PreToolUse', tool_name: toolName, tool_input: { file_path: filePath }, tool_use_id: 'toolu_1', session_id: 's', transcript_path: '/t', cwd: '/' } as never,
+                    'toolu_1',
+                    { signal: new AbortController().signal },
+                )) as { hookSpecificOutput?: { permissionDecision: string } };
+            await session.stop();
+
+            expect(await decide('Write', join(agentsDir, 'agent_1', 'plans', 'shiny-plan.md'))).toEqual({});
+            expect((await decide('Read', join(agentsDir, 'agent_1', 'settings.json'))).hookSpecificOutput).toMatchObject({ permissionDecision: 'deny' });
+            expect((await decide('Write', join(agentsDir, 'agent_2', 'plans', 'x.md'))).hookSpecificOutput).toMatchObject({ permissionDecision: 'deny' });
+        } finally {
+            rmSync(agentsDir, { recursive: true, force: true });
+        }
+    });
     it('lets the task env override the container env for Claude', async () => {
         const cwd = join(dir, 'tasks', 'fix-login');
         mkdirSync(join(cwd, '.agent'), { recursive: true });

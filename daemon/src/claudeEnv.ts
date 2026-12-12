@@ -23,12 +23,17 @@ export function strippedEnv(base: NodeJS.ProcessEnv = process.env): Record<strin
     return env;
 }
 
+/** The agent's own Claude config dir (`CLAUDE_CONFIG_DIR`). */
+export function agentConfigDir(environment: SessionEnvironment, agentId: string): string {
+    return join(environment.agentsDir, agentId);
+}
+
 /**
  * Environment for a claude child running on `agentId`'s subscription: the
  * agent's own config dir (created on demand) and only its OAuth token.
  */
 export function claudeChildEnv(environment: SessionEnvironment, agentId: string, oauthToken: string): Record<string, string | undefined> {
-    const configDir = join(environment.agentsDir, agentId);
+    const configDir = agentConfigDir(environment, agentId);
     mkdirSync(configDir, { recursive: true });
 
     const env = strippedEnv(environment.baseEnv ?? process.env);
