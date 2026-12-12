@@ -75,7 +75,7 @@
         "test:browser": "npx playwright test",
 
         "qa:full": [
-            "@qa",
+            "@composer qa",
             "@test:external"
         ],
 
