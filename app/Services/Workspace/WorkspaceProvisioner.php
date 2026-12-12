@@ -9,6 +9,7 @@ use App\Enums\WorkspaceStatus;
 use App\Events\Workspace\WorkspaceStarted;
 use App\Events\Workspace\WorkspaceStopped;
 use App\Integrations\WorkspaceDaemon\DaemonTransportException;
+use App\Jobs\Workspace\DrainSessionQueueJob;
 use App\Jobs\Workspace\PrepareTaskJob;
 use App\Models\Task;
 use App\Models\Workspace;
@@ -81,6 +82,8 @@ class WorkspaceProvisioner
         // A fresh container holds no session: whatever the database still
         // calls open died with the old one.
         $this->sessions->afterBoot($workspace, $health);
+        // A drain while the workspace was down skipped every waiting task.
+        DrainSessionQueueJob::dispatch($workspace->id);
 
         Task::query()->where('workspace_id', $workspace->id)->where('status', TaskStatus::Preparing->value)->pluck('id')
             ->each(fn (string $id) => PrepareTaskJob::dispatch($id));
