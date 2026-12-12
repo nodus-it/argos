@@ -141,6 +141,21 @@ class OnboardingPageTest extends TestCase
         $this->assertTrue(Hash::check('a-brand-new-pw', (string) $user->fresh()?->password));
     }
 
+    public function test_save_password_keeps_the_admin_signed_in(): void
+    {
+        $user = User::factory()->admin()->create(['password' => Hash::make('old-password')]);
+        $this->actingAs($user);
+        $this->get(Onboarding::getUrl())->assertOk();
+
+        Livewire::test(Onboarding::class)
+            ->set('newPassword', 'a-brand-new-pw')
+            ->set('newPasswordConfirmation', 'a-brand-new-pw')
+            ->call('savePassword');
+
+        $this->get(Onboarding::getUrl())->assertOk();
+        $this->assertAuthenticatedAs($user);
+    }
+
     public function test_save_password_rejects_mismatched_confirmation(): void
     {
         $user = User::factory()->admin()->create(['password' => Hash::make('old-password')]);

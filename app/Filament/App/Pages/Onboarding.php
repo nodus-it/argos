@@ -33,6 +33,7 @@ use App\Support\DocsLinkAction;
 use App\Support\RepoUrlBuilder;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
@@ -381,6 +382,9 @@ class Onboarding extends Page
         }
 
         app(AccountPasswordService::class)->change($user, $this->newPassword);
+
+        // AuthenticateSession compares this hash on every request and would sign the admin out.
+        session()->put('password_hash_'.Filament::getAuthGuard(), $user->getAuthPassword());
 
         $this->newPassword = '';
         $this->newPasswordConfirmation = '';
