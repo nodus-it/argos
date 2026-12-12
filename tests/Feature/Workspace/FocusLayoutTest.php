@@ -74,6 +74,24 @@ class FocusLayoutTest extends TestCase
             ->assertSeeLivewire(ContextPanel::class);
     }
 
+    public function test_the_lazy_sidebar_is_mounted_with_the_task_the_page_was_opened_on(): void
+    {
+        $opened = $this->task('Opened');
+        $this->travel(5)->minutes();
+        $this->task('Touched later by the pull request sync');
+
+        $html = $this->actingAs($this->owner)->get($opened->url())->assertOk()->getContent();
+
+        // The lazy mount runs in its own request, without the page's {task} route parameter.
+        preg_match_all('/__lazyLoad\((?:\'|&#039;)([A-Za-z0-9+\/=]+)(?:\'|&#039;)\)/', (string) $html, $payloads);
+        $mounts = array_values(array_filter(
+            array_map(fn (string $encoded): array => json_decode((string) base64_decode($encoded), true), $payloads[1]),
+            fn (array $snapshot): bool => ($snapshot['data']['forComponent'] ?? null) === 'workspace.context-panel',
+        ));
+        $this->assertCount(1, $mounts);
+        $this->assertStringContainsString($opened->id, json_encode($mounts[0]['data']['forMount']));
+    }
+
     public function test_admins_see_the_open_setup_steps_until_the_setup_is_tested(): void
     {
         $this->workspace->forceFill(['setup_status' => WorkspaceSetupStatus::Untested])->save();

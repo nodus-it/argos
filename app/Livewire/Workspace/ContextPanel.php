@@ -44,11 +44,12 @@ class ContextPanel extends Component
     /** The task shown in the chat. */
     public ?string $taskId = null;
 
-    public function mount(string $workspaceId): void
+    /** `$taskId` comes from the page: the lazy mount's own request has no `{task}` route parameter. */
+    public function mount(string $workspaceId, ?string $taskId = null): void
     {
         $this->workspaceId = $workspaceId;
         abort_unless($this->user()->can('view', $this->workspace()), 403);
-        $this->taskId = RequestedTask::idOrLatest($workspaceId);
+        $this->taskId = $taskId ?? RequestedTask::idOrLatest($workspaceId);
     }
 
     #[On('task-changed')]
