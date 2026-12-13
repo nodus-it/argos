@@ -1,0 +1,24 @@
+entry:
+  service: app
+  port: 80
+
+workspace_mount: /var/www/html
+
+# ARGOS_DEMO=1 is injected by Argos -> DatabaseSeeder runs FullDemoSeeder (populated views).
+commands:
+  - composer install --no-interaction --prefer-dist --no-progress
+  - "[ -f .env ] || cp .env.example .env"
+  - php artisan migrate:fresh --force --seed
+  - npm ci --ignore-scripts && npm run build
+  - rm -f public/hot
+  - php artisan storage:link || true
+  - "chown -R www-data:www-data storage bootstrap/cache 2>/dev/null; chmod -R ug+rwX storage bootstrap/cache 2>/dev/null; true"
+
+health:
+  path: /
+  timeout: 120
+
+login:
+  path: /admin/login
+  email: admin@argos.local
+  password: demo-password
