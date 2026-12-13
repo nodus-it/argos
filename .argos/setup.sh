@@ -32,7 +32,7 @@ fi
 
 composer install --no-interaction --prefer-dist --no-progress
 
-grep -qE "^APP_KEY=.+" .env || { grep -qE "^#? *APP_KEY=" .env || echo "APP_KEY=" >> .env; sed -i -E "s/^#? *APP_KEY=.*/APP_KEY=/" .env; php artisan key:generate --force; }
+grep -qE "^APP_KEY=.+" .env || { grep -qE "^#? *APP_KEY=" .env || echo "APP_KEY=" >> .env; sed -i -E "s/^#? *APP_KEY=.*/APP_KEY=/" .env; [ -n "${APP_KEY:-}" ] && set_env APP_KEY "$APP_KEY" || php artisan key:generate --force; }
 php artisan migrate --force
 
 npm ci --ignore-scripts --no-audit --no-fund
