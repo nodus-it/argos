@@ -90,7 +90,7 @@ class DemoDeployer
 
             $router = app(TraefikRouter::class);
             $overrideYaml = app(DemoComposeBuilder::class)
-                ->buildOverrideYaml($target, $slug, $entry, $router->urlForSlug($slug));
+                ->buildOverrideYaml($target, $slug, [...$entry, 'peers' => array_map('strval', array_keys((array) Yaml::parse($composeYaml)['services']))], $router->urlForSlug($slug));
             $workDir = $this->prepareWorkDir($slug, $composeYaml, $overrideYaml);
 
             $log .= $this->enforceConcurrencyCap($target);

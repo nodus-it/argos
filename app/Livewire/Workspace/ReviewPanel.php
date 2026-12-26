@@ -230,7 +230,7 @@ class ReviewPanel extends Component
             return;
         }
         try {
-            $content = app(WorkspaceDaemonClient::class)->for($this->workspace(), 15)->fileContent($comment->task->slug, $comment->path)['content'];
+            $content = app(WorkspaceDaemonClient::class)->forTask($comment->task, 15)->fileContent($comment->task->slug, $comment->path)['content'];
         } catch (DaemonTransportException) {
             return;
         }
@@ -486,6 +486,6 @@ class ReviewPanel extends Component
     /** A file of the task's working copy — read once per request (anchoring and Markdown both need it). */
     private function fileContent(Task $task, string $path): string
     {
-        return $this->files[$task->id.':'.$path] ??= (string) app(WorkspaceDaemonClient::class)->for($this->workspace(), 15)->fileContent($task->slug, $path)['content'];
+        return $this->files[$task->id.':'.$path] ??= (string) app(WorkspaceDaemonClient::class)->forTask($task, 15)->fileContent($task->slug, $path)['content'];
     }
 }

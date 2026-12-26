@@ -45,8 +45,15 @@ export function parseStatus(output: string): GitStatus {
 
 export async function status(dir: string): Promise<GitStatus> {
     const result = await git(['status', '--porcelain=v2', '--branch', '--untracked-files=all'], dir);
+    const parsed = parseStatus(result.stdout);
+    if (!/^# branch\.ab /m.test(result.stdout)) {
+        // Never pushed (or the remote branch is gone): git reports no
+        // ahead count, so count what no remote branch has.
+        const count = await gitUnchecked(['rev-list', '--count', 'HEAD', '--not', '--remotes'], dir);
+        parsed.ahead = !count.failed ? Number(count.stdout.trim()) : 0;
+    }
 
-    return parseStatus(result.stdout);
+    return parsed;
 }
 
 /**
@@ -232,6 +239,10 @@ export async function headCommit(dir: string): Promise<string | null> {
     const result = await gitUnchecked(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], dir);
 
     return result.exitCode === 0 ? result.stdout.trim() : null;
+}
+
+export async function hasCommit(dir: string, sha: string): Promise<boolean> {
+    return !(await gitUnchecked(['cat-file', '-e', `${sha}^{commit}`], dir)).failed;
 }
 
 export async function fetch(dir: string): Promise<void> {

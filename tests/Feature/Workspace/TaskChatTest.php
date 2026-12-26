@@ -147,6 +147,7 @@ class TaskChatTest extends TestCase
         $task = $this->createTask();
 
         $this->assertStringContainsString('only when someone asks for one', app(TaskService::class)->systemPrompt($task));
+        $this->assertStringContainsString('headless browser', app(TaskService::class)->systemPrompt($task));
     }
 
     public function test_claude_answers_in_the_users_language_and_says_du_in_german(): void

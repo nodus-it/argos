@@ -213,6 +213,8 @@ itself, up to its fix-round limit.
 | **migration syntax** | new files under `database/migrations/` | yes — `php -l` on each new migration |
 | **debug code** | non-test PHP files changed | yes — `dd()`, `dump()`, `ray()`, `var_dump()`, `ddd()` are rejected |
 | **test presence** | new files under `app/` | no — a warning only |
+| **compose** | a `compose.y(a)ml` or `docker-compose.y(a)ml` exists, at most three folders deep | yes — every stack must be valid |
+| your own | a script in `.argos/gates/` | yes — unless it exits with `0` |
 
 - **Baseline per base commit.** Argos records once which tests and PHPStan
   errors already fail on the base commit; only failures a task **introduces**
@@ -224,6 +226,26 @@ itself, up to its fix-round limit.
 So: your test suite must **run** in the worktree (offline; SQLite/in-memory
 or the backing services), Pint debt is fine, and a `phpstan-baseline.neon`
 keeps PHPStan to new issues.
+
+The **compose** gate validates each stack with `docker-compose config`.
+Variables and env files stay unresolved, images are not built and nothing is
+started: tasks have no access to Docker.
+
+#### Gates of your own
+
+Every `.argos/gates/<name>.sh` in the repository is a gate. It runs with `bash`
+from the root of the task's folder, passes with exit code `0`, and its output
+is the log. The time limit is 15 minutes.
+
+```bash
+# .argos/gates/yaml-lint.sh
+npx --yes yaml-lint '**/*.yml'
+```
+
+Names consist of `a-z`, `-` and `_` (at most 32 characters) and must not be
+the name of a built-in gate; otherwise the gate *project gates* fails and says
+so. There is no baseline: a check that already fails on the base branch fails
+in every task.
 
 ### Backing services (MySQL / Redis)
 
@@ -277,7 +299,7 @@ branch):
 - **`.argos/demo.compose.yml`** — the Compose stack.
 
 On top of your compose, Argos layers an **override** (you don't write it) that
-mounts the worktree, joins the `argos_edge` network, injects `APP_URL` /
+mounts the worktree, joins the `argos_previews` network, injects `APP_URL` /
 `ASSET_URL` / a throwaway `APP_KEY` / a per-preview `SESSION_COOKIE` /
 `ARGOS_DEMO=1`, and caps CPU/memory.
 
@@ -319,7 +341,7 @@ compose file:
 - For the bundled runtime image use the placeholder `__ARGOS_DEMO_IMAGE__`;
   otherwise name your image.
 - Put your services on a **private** network, or leave out `networks:` so
-  they share the implicit `default` one. Argos adds `argos_edge` to the entry
+  they share the implicit `default` one. Argos adds `argos_previews` to the entry
   service and keeps it on `default`.
 - The entry service serves HTTP on the declared `entry.port`.
 - Do **not** cache config (`config:cache`) in the boot commands — Laravel must
@@ -338,7 +360,7 @@ compose file:
 
 ```yaml
 # Stack for the task preview. Argos layers an override on top
-# (worktree mount, argos_edge alias, APP_URL/APP_KEY, resource limits).
+# (worktree mount, argos_previews alias, APP_URL/APP_KEY, resource limits).
 # Do NOT add host ports: or Traefik labels.
 services:
   app:

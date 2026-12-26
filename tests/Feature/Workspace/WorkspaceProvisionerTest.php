@@ -68,6 +68,7 @@ class WorkspaceProvisionerTest extends TestCase
             $mock->shouldReceive('stopWorkspaceContainers');
         });
         $this->mock(WorkspaceContainerManager::class, $containers ?? function ($mock): void {
+            $mock->shouldReceive('remove')->once();
             $mock->shouldReceive('prepareVolumes')->once();
             $mock->shouldReceive('run')->once()->withArgs(fn ($ws, $image) => $image === 'argos-workspace:t');
             $mock->shouldReceive('waitForHealth')->once()->andReturn(['version' => '0.1.0']);
@@ -147,13 +148,14 @@ class WorkspaceProvisionerTest extends TestCase
             $workspace->refresh();
             $this->assertSame(WorkspaceStatus::Failed, $workspace->status);
             $this->assertStringContainsString('auth', (string) $workspace->status_message);
-            $this->assertStringContainsString('Authentication failed', (string) $workspace->status_message);
+            $this->assertStringContainsString(__('workspaces.errors.repo_auth'), (string) $workspace->status_message);
         }
     }
 
     public function test_docker_failures_mark_the_workspace_failed(): void
     {
         $this->bindDocker(function ($mock): void {
+            $mock->shouldReceive('remove');
             $mock->shouldReceive('prepareVolumes')->andThrow(new RuntimeException('docker volume create failed'));
         });
         $workspace = Workspace::factory()->create(['status' => WorkspaceStatus::Provisioning]);

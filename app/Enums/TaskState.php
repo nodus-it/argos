@@ -11,6 +11,7 @@ namespace App\Enums;
 enum TaskState: string
 {
     case Preparing = 'preparing';
+    case Failed = 'failed';
     case Running = 'running';
     case Waiting = 'waiting';
     case Ready = 'ready';
@@ -27,7 +28,7 @@ enum TaskState: string
     public function color(): string
     {
         return match ($this) {
-            self::Waiting => 'danger',
+            self::Waiting, self::Failed => 'danger',
             self::Running, self::Preparing => 'warning',
             self::Ready => 'success',
             self::PrOpen => 'info',
@@ -37,12 +38,13 @@ enum TaskState: string
 
     /**
      * Switcher group, in display order: waiting, running, ready, pr_open,
-     * done (collapsed) and archived.
+     * done (collapsed) and archived. A failed preparation needs someone, so it
+     * waits.
      */
     public function group(): string
     {
         return match ($this) {
-            self::Waiting => 'waiting',
+            self::Waiting, self::Failed => 'waiting',
             self::Running, self::Preparing => 'running',
             self::Ready => 'ready',
             self::PrOpen => 'pr_open',

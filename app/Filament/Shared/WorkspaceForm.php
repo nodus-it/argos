@@ -8,6 +8,7 @@ use App\Enums\AuthMethod;
 use App\Enums\AutoPlanMode;
 use App\Enums\AutoShipMode;
 use App\Enums\BackingService;
+use App\Enums\CommitMode;
 use App\Enums\WorkerImageEntityStatus;
 use App\Enums\WorkerSource;
 use App\Enums\WorkspaceSetupStatus;
@@ -19,6 +20,8 @@ use App\Services\Git\RepositoryFetcher;
 use App\Services\OAuth\ConnectedAccountService;
 use App\Services\OAuth\TokenRefresher;
 use App\Services\Workspace\AutoSettings;
+use App\Services\Workspace\ConfigRepositoryService;
+use App\Services\Workspace\EgressPolicy;
 use App\Services\Workspace\Environment\EnvAudit;
 use App\Services\Workspace\WorkspaceException;
 use App\Services\Workspace\WorkspaceSetupService;
@@ -30,6 +33,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
@@ -89,7 +93,7 @@ final class WorkspaceForm
 
                 Tab::make(__('workspaces.settings.tabs.automation'))
                     ->icon('heroicon-o-bolt')
-                    ->schema([self::automationSection()]),
+                    ->schema([self::claudeSection(), self::automationSection()]),
             ]);
     }
 
@@ -540,6 +544,12 @@ final class WorkspaceForm
                     ->itemLabel(fn (array $state): ?string => $state['name'] ?? null)
                     ->collapsible()
                     ->defaultItems(0),
+
+                TagsInput::make('egress_hosts')
+                    ->label(__('workspace_form.fields.egress_hosts_label'))
+                    ->helperText(__('workspace_form.fields.egress_hosts_helper'))
+                    ->placeholder('api.example.com')
+                    ->nestedRecursiveRules(['string', 'max:253', 'regex:'.EgressPolicy::HOST_PATTERN]),
             ]);
     }
 
@@ -683,6 +693,30 @@ final class WorkspaceForm
                     ->numeric()->integer()->minValue(1)->maxValue(365)
                     ->default(14)
                     ->required(),
+            ]);
+    }
+
+    /** What Claude gets in every task besides the project's own instructions. */
+    public static function claudeSection(): Section
+    {
+        return Section::make(__('workspace_form.sections.claude'))
+            ->description(__('workspace_form.sections.claude_description'))
+            ->icon('heroicon-o-book-open')
+            ->aside()
+            ->schema([
+                Select::make('config_repository')
+                    ->label(__('config_repositories.label'))
+                    ->helperText(__('config_repositories.workspace_help'))
+                    ->options(fn (): array => app(ConfigRepositoryService::class)->options())
+                    ->placeholder(fn (): string => __('config_repositories.inherit', ['name' => app(ConfigRepositoryService::class)->default()->name ?? __('config_repositories.off')]))
+                    ->native(false),
+                Select::make('commit_mode')
+                    ->label(__('workspace_form.fields.commit_mode'))
+                    ->helperText(__('workspace_form.fields.commit_mode_helper'))
+                    ->options(CommitMode::options())
+                    ->default(CommitMode::Auto->value)
+                    ->required()
+                    ->native(false),
             ]);
     }
 

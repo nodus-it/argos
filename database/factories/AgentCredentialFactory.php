@@ -19,7 +19,7 @@ class AgentCredentialFactory extends Factory
     {
         return [
             'agent_name' => AgentName::ClaudeCode,
-            'name' => fake()->words(2, true),
+            'name' => fake()->unique()->words(3, true),
             'credentials' => [
                 'token' => 'oat-'.fake()->lexify('????????????'),
             ],

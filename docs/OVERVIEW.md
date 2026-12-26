@@ -9,8 +9,8 @@ docs when you need them.
 
 Argos is **Claude Code in the browser, for a team**. A **workspace** is one
 project — one repository with its stack, services, secrets and preview —
-running in one container. Every conversation with Claude in it is a **task**:
-it belongs to one person, has its own branch, working copy and database, and
+running in containers. Every conversation with Claude in it is a **task**:
+it belongs to one person, has its own container, branch and database, and
 ends in its own pull request. You chat with Claude while it works, approve its
 changes, edit files yourself in VS Code, click through the result in a live
 preview and ship the pull request. Colleagues can read along or be invited to
@@ -50,25 +50,26 @@ clients, system overview) at `${APP_URL}/system` and the documentation at
 — tasks, decisions, settings — and decides *what* may happen. **It never runs
 the AI itself**; it has no Claude session of its own.
 
-### The workspace container — where the work happens
+### The containers — where the work happens
 
-Each workspace is a **Docker container** the Manager starts for it. It holds
-a main clone of the repository and one git worktree per task under
-`/workspace/tasks/<slug>`, the backing services (MySQL / Redis) next to it,
-OpenVSCode Server for the editor, and a small **daemon** that runs the Claude
-sessions and relays their events to the Manager. A workspace stops when idle
+Each task runs in its own **Docker container** with its own clone of the
+repository, OpenVSCode Server for the editor, and a small **daemon** that runs
+the Claude session and relays its events to the Manager. The workspace itself
+has one more container that keeps the main clone; the backing services (MySQL /
+Redis) run next to them. A task's container starts when it is needed and goes
+when the task rests. A workspace stops when idle
 and starts again when you open it or a task needs it; files and databases are
 kept.
 
-The container is sandboxed: it gets the repository, a repository credential
-through a git helper, and nothing else. It has **no Docker socket** and no
-access to the Manager's database. Its image comes from a built-in
+The containers are sandboxed: they get the repository, a repository credential
+through a git helper, and nothing else. They have **no Docker socket** and no
+access to the Manager's database. Their image comes from a built-in
 [stack](WORKER-STACKS.md) (PHP 8.5, PHP 8.4 or Node 22) or from the
 repository's own `.argos/worker.dockerfile`.
 
-Tasks of one workspace share the container. They are kept apart by
-guard rails (own worktree, own database, file tools limited to the task's
-folder), **not** by a security boundary: the members of a workspace trust each
+A task cannot reach the files, repository or conversation of another one. The
+tasks of a workspace do share its MySQL and Redis servers, its secrets, the
+package caches and the repository access, so its members still trust each
 other, as they would in a shared repository.
 
 ## The core flow at a glance
@@ -83,7 +84,7 @@ other, as they would in a shared repository.
    the people who work in it. See [Workspaces](WORKSPACES.md) and
    [Workspace Settings](WORKSPACE-SETTINGS.md).
 3. **Start a task.** Describe what you want, optionally pick a
-   [ticket](TICKETS.md). Argos creates the task's branch, worktree and database
+   [ticket](TICKETS.md). Argos creates the task's container, branch and database
    and runs the setup steps; then Claude starts. See [Tasks](TASKS.md).
 4. **Work.** Claude reads, edits and runs commands, asking for approval as the
    task's mode requires. Check the [quality gates](TASKS.md#quality-gates),
@@ -107,9 +108,9 @@ new matching issue in GitHub, GitLab or Linear.
 
 - **[Workspace](WORKSPACES.md)** — one project: repository, default branch,
   stack, services, secrets, preview, limits, automation, integrations and
-  members (admin / member / viewer). One container.
+  members (admin / member / viewer).
 - **[Task](TASKS.md)** — one conversation with Claude inside a workspace,
-  owned by one person, with its own branch, worktree, database, preview and
+  owned by one person, with its own container, branch, database, preview and
   pull request. Collaborators can be invited.
 - **[Automatic task](TASKS.md#automatic-tasks)** — a task that runs on its
   own: plan, implement, fix failing gates, ship.

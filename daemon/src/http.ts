@@ -15,7 +15,7 @@ import { runOneshot, type OneshotRunner } from './oneshot.js';
 import { GATE_NAME_PATTERN, GateRunner, tail, type GateScript } from './gates.js';
 import { CheckpointStore, parseRef, type Checkpoint } from './checkpoints.js';
 import { layoutFor, saveTaskEnv, SLUG_PATTERN, worktreeDir, type Layout } from './layout.js';
-import { prepareWorktree, removeWorktree, SETUP_TIMEOUT_MS, writeEnv, type SetupScript } from './worktrees.js';
+import { importBackup, prepareWorktree, removeWorktree, SETUP_TIMEOUT_MS, writeEnv, type SetupScript } from './worktrees.js';
 import { storeUploads, uploadNote } from './uploads.js';
 import { join } from 'node:path';
 
@@ -142,7 +142,7 @@ const oneshotSchema = z.object({
 /**
  * The daemon's command API (manager → daemon). Every route requires the
  * workspace's bearer token; the daemon is only reachable on the internal
- * `argos_ws` network.
+ * workspace network.
  */
 export function buildApp(deps: AppDependencies): { app: FastifyInstance; sessions: Map<string, TaskSession> } {
     const app = Fastify({ logger: false, bodyLimit: 40 * 1024 * 1024 });
@@ -261,6 +261,24 @@ export function buildApp(deps: AppDependencies): { app: FastifyInstance; session
         return reply.code(202).send({});
     });
 
+    /** Record which checks already fail on a base commit (background, once per commit). */
+    app.post('/baselines', async (request, reply) => {
+        const { commit } = z.object({ commit: z.string().regex(/^[0-9a-f]{40}$/) }).parse(request.body);
+        const runner = gateRunner();
+        if (!(await gitOps.hasCommit(layout.mainDir, commit))) {
+            await gitOps.fetch(layout.mainDir);
+        }
+        void runner.ensureBaseline(commit);
+
+        return reply.code(202).send({});
+    });
+
+    /** Keep the unpushed work of a removed task (see importBackup). */
+    app.post('/backups/:slug', async (request, reply) => {
+        await importBackup(layout, slugSchema.parse((request.params as { slug?: string }).slug));
+
+        return reply.code(201).send({});
+    });
 
     /** The models the agent's subscription offers (Claude Code's /model), without sending a message. */
     app.post('/models', async (request) => {
@@ -319,9 +337,6 @@ export function buildApp(deps: AppDependencies): { app: FastifyInstance; session
                     log = tail(result.output);
                 }
                 emit('prepare.completed', { path: worktree.path, base_commit: worktree.baseCommit, created: worktree.created, setup, log });
-                if (gates !== null) {
-                    void gates.ensureBaseline(worktree.baseCommit);
-                }
             } catch (error) {
                 emit('prepare.failed', {
                     code: error instanceof CodedError ? error.code : 'internal_error',
@@ -388,6 +403,12 @@ export function buildApp(deps: AppDependencies): { app: FastifyInstance; session
         const query = z.object({ path: z.string().min(1).max(1000) }).parse(request.query);
 
         return readWorkspaceFile(dir, query.path);
+    });
+
+    app.post('/worktrees/:slug/git/fetch', async (request, reply) => {
+        await gitOps.fetch(worktreeOf(request));
+
+        return reply.code(202).send({});
     });
 
     app.get('/worktrees/:slug/git/status', async (request) => gitOps.status(worktreeOf(request)));

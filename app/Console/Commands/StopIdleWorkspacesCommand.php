@@ -8,6 +8,7 @@ use App\Enums\AutoTaskState;
 use App\Enums\SessionStatus;
 use App\Enums\TaskStatus;
 use App\Enums\WorkspaceStatus;
+use App\Jobs\Workspace\StopIdleTaskContainersJob;
 use App\Models\Workspace;
 use App\Services\Workspace\WorkspaceService;
 use Illuminate\Console\Command;
@@ -16,6 +17,7 @@ use Illuminate\Console\Command;
  * Stops running workspaces nobody used for ARGOS_WORKSPACE_IDLE_MINUTES —
  * the container only; volumes, sidecar data and tasks stay. A workspace
  * with a task that is working or waiting for a decision is never stopped.
+ * The containers of single tasks go sooner (StopIdleTaskContainersJob).
  */
 class StopIdleWorkspacesCommand extends Command
 {
@@ -25,6 +27,8 @@ class StopIdleWorkspacesCommand extends Command
 
     public function handle(WorkspaceService $workspaces): int
     {
+        StopIdleTaskContainersJob::dispatch();
+
         $minutes = (int) config('argos.workspaces.idle_minutes', 240);
         if ($minutes <= 0) {
             $this->info('Idle stop disabled.');

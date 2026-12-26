@@ -9,6 +9,8 @@ return [
     'model_label_plural' => 'Workspaces',
 
     'sections' => [
+        'claude' => 'Claude',
+        'claude_description' => 'What Claude gets in the tasks of this workspace besides the project\'s own instructions.',
         'automation' => 'Automation',
         'automation_description' => 'Defaults for automatic tasks in this workspace: started from the UI, the API, MCP or an issue, they plan, implement, check the quality gates and ship without a human. Each run can override them. Empty fields use the installation defaults.',
         'platform' => 'Platform',
@@ -27,6 +29,8 @@ return [
     ],
 
     'fields' => [
+        'commit_mode' => 'Commits',
+        'commit_mode_helper' => 'Whether Claude commits finished parts itself or leaves that to people. Shipping still commits whatever is left. Applies when a session starts.',
         'automation_user' => 'Automation user',
         'automation_user_helper' => 'Automatic tasks from this workspace\'s tokens and issue triggers act for this person: they own the task and it runs on their Claude subscription. You can only choose yourself — Argos admins can choose anyone.',
         'auto_plan' => 'Plan',
@@ -87,6 +91,8 @@ return [
         'composer_registry_host_label' => 'Host',
         'composer_registry_username_label' => 'Username',
         'composer_registry_token_label' => 'Token',
+        'egress_hosts_label' => 'Extra hosts',
+        'egress_hosts_helper' => 'Containers reach the internet through a proxy that lets only known hosts through: Claude, the Git platforms, the usual package registries, this repository and the Composer registries above. Name what the project needs beyond that. *.example.com includes subdomains. The list applies to all workspaces of this installation.',
         'worker_env_label' => 'Additional environment variables',
         'worker_env_helper' => 'Arbitrary name/value pairs (DB credentials, API keys, …). Stored encrypted and injected into the worker and the demo. A hand-written COMPOSER_AUTH variable overrides the generated one.',
         'worker_env_add' => 'Add variable',

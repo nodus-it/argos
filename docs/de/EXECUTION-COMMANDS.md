@@ -40,6 +40,12 @@ der Agent tut. Es gibt zwei Ausführungskontexte:
 
 ### Wie er gestartet wird
 
+Unten steht der Container des Workspaces selbst. Jede aktive Aufgabe bekommt
+einen weiteren (`argos-task-<id>`, siehe
+[Der Container](WORKSPACES.md#der-container)) aus demselben Image und mit
+denselben Limits; er bindet nur die Ordner der Aufgabe ein und den Haupt-Klon
+schreibgeschützt.
+
 Der Manager legt drei Volumes an (den Checkout, den Agent-Zustand und die
 Paket-Caches) und startet einen Container aus dem Workspace-Image — dem Worker-Image (Stack +
 Agent + Gate-Helfer) plus Workspace-Daemon und OpenVSCode Server. Der Container
@@ -47,7 +53,7 @@ läuft als Nicht-Root-Benutzer `agent` (uid 1000) und hat **keinen
 Docker-Socket**.
 
 ```
-docker run -d --name argos-ws-<slug> --hostname argos-ws-<slug> --network argos_ws \
+docker run -d --name argos-ws-<slug> --hostname argos-ws-<slug> --network argos_workspaces \
   --restart unless-stopped --label argos.workspace=<slug> \
   --cpus <workspace cpu_limit | argos.workspaces.cpus> \
   --memory <workspace memory_limit_mb | argos.workspaces.memory> \
@@ -60,6 +66,7 @@ docker run -d --name argos-ws-<slug> --hostname argos-ws-<slug> --network argos_
   -e ARGOS_DAEMON_TOKEN=… -e ARGOS_EVENTS_URL=… -e ARGOS_REPO_CREDENTIAL_URL=… \
   -e ARGOS_DAEMON_PORT=7777 -e ARGOS_EDITOR_PORT=3000 \
   -e APP_KEY=<fixed dummy> \
+  -e HTTP_PROXY=http://egress:3128 -e HTTPS_PROXY=… -e NO_PROXY=… -e NODE_USE_ENV_PROXY=1 \
   [DB_HOST/REDIS_HOST… when backing services are on] \
   [workspace env: COMPOSER_AUTH + the workspace's custom secrets] \
   <workspace-image>
@@ -95,7 +102,7 @@ Hinweise für die Prüfung:
 
 Beim ersten Start klont der Daemon nach `/workspace/repo` und lässt den Klon
 detached auf dem Default-Branch stehen — er ist nur die Basis für die
-Worktrees der Aufgaben:
+Klone der Aufgaben:
 
 ```
 git ls-remote --heads <repo-url> <default-branch>   # token via the credential helper
@@ -115,10 +122,10 @@ Setup-Befehle, bevor Claude startet:
 # manager: the task database on the MySQL sidecar (when MySQL is enabled)
 CREATE DATABASE task_<task>        # on the sidecar, granted to the workspace user
 
-# daemon, in /workspace/repo
+# daemon in the task's container, in /workspace/tasks/<task> (a clone filled from /workspace/repo)
 git fetch --prune origin
-git worktree add -B <branch> /workspace/tasks/<task> origin/<branch>    # branch exists on the remote
-git worktree add --no-track -B <branch> /workspace/tasks/<task> <base commit of origin/<base>>   # otherwise
+git checkout -B <branch> --track origin/<branch>             # branch exists on the remote
+git checkout --no-track -B <branch> <base commit of origin/<base>>   # otherwise
 
 # daemon: .env from .env.example (if missing) + the task's DB_*, REDIS_*, REDIS_PREFIX, CACHE_PREFIX
 #         the same values in .agent/task-env.json (they override the container env in the worktree)
@@ -130,9 +137,8 @@ php artisan key:generate --force --no-interaction      # … when .env has an em
 php artisan migrate --force --no-interaction
 ```
 
-Das Entfernen einer Aufgabe (Aufräumen oder Löschen) führt
-`git worktree remove --force` und `git worktree prune` aus, löscht den lokalen
-Branch und entfernt die Datenbank der Aufgabe.
+Das Entfernen einer Aufgabe (Aufräumen oder Löschen) entfernt ihren Container,
+ihren Ordner und ihre Datenbank.
 
 ### Die Agent-Session
 
@@ -148,7 +154,7 @@ Worktree; er pusht **nicht**.
 
 Gates laufen auf Anforderung (die Seitenleiste, die API oder eine automatische
 Aufgabe nach der Umsetzung) im Worktree der Aufgabe. Der Daemon ruft
-`run-gates.sh` auf, das die Gate-Helfer (`worker/lib/quality.sh`) einbindet.
+`run-gates.sh` auf, das die Gate-Helfer (`worker/lib/quality.sh`, `worker/lib/project_gates.sh`) einbindet.
 Die **Baselines** für Tests und PHPStan werden einmal pro Basis-Commit im
 Haupt-Klon erfasst, unter `/workspace/.argos/baselines/<commit>/` abgelegt und
 in jeden Worktree auf diesem Commit kopiert, sodass nur **neue** Fehler
@@ -164,9 +170,12 @@ Auslöser-Datei fehlt.
 | 5 | Migrations-Syntax | `php -l <new migration file>` | neue Dateien unter `database/migrations/` | ja |
 | 6 | Debug-Code | `grep -lE '\bdd\(\|\bdump\(\|\bray\(\|\bvar_dump\(\|\bddd\('` über geänderte Nicht-Test-PHP-Dateien | geänderte Nicht-Test-PHP-Dateien | ja |
 | 7 | Test-Präsenz | neue `app/`-Klassen werden auf eine passende `*Test.php` geprüft | neue Dateien unter `app/` | nein (nur Warnung) |
+| 8 | compose | `docker-compose config --quiet --no-interpolate --no-env-resolution` je Stack | eine Compose-Datei existiert | ja |
+| 9 | eigene Gates | `bash .argos/gates/<name>.sh` | das Skript existiert | ja |
 
-Die Gate-Befehle sind **fest** — ein Projekt konfiguriert sie nicht; ein Tool
-ist einfach „aus“, wenn es nicht installiert ist. Ein fehlgeschlagenes Gate
+Die eingebauten Befehle sind **fest**; ein Tool ist einfach „aus“, wenn es nicht
+installiert ist. Weitere Prüfungen bringt ein Repository als
+[eigene Gates](PREPARE-PROJECT.md#eigene-gates) mit. Ein fehlgeschlagenes Gate
 lässt sich dem Agenten als Fix-Prompt schicken; eine automatische Aufgabe tut
 das selbst, bis zu ihrem Limit an Fix-Runden.
 
@@ -243,7 +252,7 @@ docker compose -p <slug> \
 Das **Override** (`override.yml`, pro Demo von `DemoComposeBuilder` erzeugt)
 enthält keine Host-`ports:` und keine Traefik-Labels — das Routing läuft über
 den File-Provider. Es mountet den Worktree der Aufgabe am `workspace_mount` des
-Vertrags, tritt dem gemeinsamen Netzwerk `argos_edge` unter dem Demo-Alias bei,
+Vertrags, tritt dem gemeinsamen Netzwerk `argos_previews` unter dem Demo-Alias bei,
 setzt `APP_URL`/`ASSET_URL` fest auf die öffentliche URL, injiziert einen
 Wegwerf-`APP_KEY` und ein `SESSION_COOKIE` pro Demo, setzt `ARGOS_DEMO=1` und
 begrenzt CPU/Arbeitsspeicher anhand von `argos.preview.*`.

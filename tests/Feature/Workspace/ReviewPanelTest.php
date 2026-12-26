@@ -9,7 +9,7 @@ use App\Enums\WorkspaceRole;
 use App\Enums\WorkspaceStatus;
 use App\Filament\App\Resources\WorkspaceResource\Pages\ViewWorkspace;
 use App\Integrations\WorkspaceDaemon\Requests\GitChanges;
-use App\Integrations\WorkspaceDaemon\Requests\GitFetch;
+use App\Integrations\WorkspaceDaemon\Requests\GitFetchWorktree;
 use App\Integrations\WorkspaceDaemon\Requests\GitStatus;
 use App\Livewire\Workspace\ContextPanel;
 use App\Livewire\Workspace\ReviewPanel;
@@ -151,7 +151,7 @@ class ReviewPanelTest extends TestCase
     {
         $fetches = 0;
         Saloon::fake([
-            GitFetch::class => function () use (&$fetches) {
+            GitFetchWorktree::class => function () use (&$fetches) {
                 $fetches++;
 
                 return MockResponse::make([], 202);
@@ -163,8 +163,6 @@ class ReviewPanelTest extends TestCase
         $first = app(WorkspaceDiffService::class)->summary($this->task);
         Cache::forget('ws-changes:'.$this->task->id);
         app(WorkspaceDiffService::class)->summary($this->task);
-        // The fetch throttle is per workspace: another task reuses it.
-        app(WorkspaceDiffService::class)->summary(Task::factory()->create(['workspace_id' => $this->workspace->id]));
 
         $this->assertSame(1, $fetches);
         $this->assertSame(2, $first['ahead']);

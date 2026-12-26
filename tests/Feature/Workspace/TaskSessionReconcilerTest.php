@@ -20,11 +20,13 @@ use App\Models\TaskApproval;
 use App\Models\TaskEvent;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
+use App\Services\Workspace\TaskPreparer;
 use App\Services\Workspace\TaskService;
 use App\Services\Workspace\TaskSessionReconciler;
 use App\Services\Workspace\WorkspaceDaemonClient;
 use App\Testing\FakeWorkspaceDaemon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Mockery\MockInterface;
 use Tests\TestCase;
@@ -63,9 +65,8 @@ class TaskSessionReconcilerTest extends TestCase
         $approval = TaskApproval::factory()->create(['task_id' => $lost->id]);
         $alive = $this->task(['session_status' => SessionStatus::Running]);
 
-        $closed = $this->reconciler()->reconcile($this->workspace, ['tasks' => [['id' => $alive->id, 'state' => 'running']]]);
-
-        $this->assertSame(1, $closed);
+        $this->assertTrue($this->reconciler()->reconcile($lost, ['tasks' => []]));
+        $this->assertFalse($this->reconciler()->reconcile($alive, ['tasks' => [['id' => $alive->id, 'state' => 'running']]]));
         $lost->refresh();
         $this->assertFalse($lost->session_open);
         $this->assertSame(SessionStatus::Closed, $lost->session_status);
@@ -82,7 +83,7 @@ class TaskSessionReconcilerTest extends TestCase
         $taken = TaskEvent::query()->create(['task_id' => $lost->id, 'type' => TaskEventType::UserMessage, 'payload' => ['text' => 'a', 'accepted_at' => now()->toIso8601String()]]);
         $waiting = TaskEvent::query()->create(['task_id' => $lost->id, 'type' => TaskEventType::UserMessage, 'payload' => ['text' => 'b']]);
 
-        $this->reconciler()->reconcile($this->workspace, ['tasks' => []]);
+        $this->reconciler()->reconcile($lost, ['tasks' => []]);
 
         $this->assertArrayNotHasKey('undelivered', $taken->fresh()->payload);
         $this->assertTrue($waiting->fresh()->payload['undelivered']);
@@ -92,7 +93,8 @@ class TaskSessionReconcilerTest extends TestCase
     {
         $idle = $this->task();
 
-        $this->reconciler()->reconcile($this->workspace, ['tasks' => []]);
+        // The container is gone altogether.
+        $this->reconciler()->reconcile($idle, null);
 
         $this->assertFalse($idle->fresh()->session_open);
         $this->assertSame(0, TaskEvent::query()->where('task_id', $idle->id)->count());
@@ -102,19 +104,19 @@ class TaskSessionReconcilerTest extends TestCase
     {
         $starting = Task::factory()->open()->create(['workspace_id' => $this->workspace->id, 'session_status' => SessionStatus::Starting]);
 
-        $this->assertSame(0, $this->reconciler()->reconcile($this->workspace, ['tasks' => []]));
+        $this->assertFalse($this->reconciler()->reconcile($starting, ['tasks' => []]));
         $this->assertTrue($starting->fresh()->session_open);
     }
 
     public function test_a_new_daemon_instance_restarts_cut_preparations(): void
     {
-        $preparing = Task::factory()->create(['workspace_id' => $this->workspace->id, 'status' => TaskStatus::Preparing]);
+        $preparing = $this->task(['status' => TaskStatus::Preparing]);
+        Cache::put(TaskPreparer::bootKey($preparing->id), 'a');
 
-        $this->reconciler()->reconcile($this->workspace, ['boot_id' => 'a', 'tasks' => []]);
-        $this->reconciler()->reconcile($this->workspace, ['boot_id' => 'a', 'tasks' => []]);
+        $this->reconciler()->reconcile($preparing, ['boot_id' => 'a', 'tasks' => []]);
         Queue::assertNotPushed(PrepareTaskJob::class);
 
-        $this->reconciler()->reconcile($this->workspace, ['boot_id' => 'b', 'tasks' => []]);
+        $this->reconciler()->reconcile($preparing, ['boot_id' => 'b', 'tasks' => []]);
         Queue::assertPushed(PrepareTaskJob::class, fn (PrepareTaskJob $job): bool => $job->taskId === $preparing->id);
     }
 
@@ -122,7 +124,7 @@ class TaskSessionReconcilerTest extends TestCase
     {
         $fresh = Task::factory()->open()->create(['workspace_id' => $this->workspace->id, 'session_status' => SessionStatus::Running]);
 
-        $this->reconciler()->afterBoot($this->workspace, ['boot_id' => 'x', 'tasks' => []]);
+        $this->reconciler()->afterBoot($this->workspace);
 
         $this->assertFalse($fresh->fresh()->session_open);
     }
@@ -134,7 +136,7 @@ class TaskSessionReconcilerTest extends TestCase
         $this->mock(WorkspaceDaemonClient::class, function (MockInterface $mock): void {
             $api = \Mockery::mock(WorkspaceDaemonTransport::class);
             $api->shouldReceive('interrupt')->andThrow(new DaemonTransportException('Task is not running', 404, 'unknown_task'));
-            $mock->shouldReceive('for')->andReturn($api);
+            $mock->shouldReceive('forTask')->andReturn($api);
         });
 
         app(TaskService::class)->interrupt($task, $task->owner);
@@ -142,12 +144,12 @@ class TaskSessionReconcilerTest extends TestCase
         $this->assertFalse($task->fresh()->session_open);
     }
 
-    public function test_the_sweep_asks_each_running_daemon(): void
+    public function test_the_sweep_asks_the_container_of_each_working_task(): void
     {
         $this->app->singleton(WorkspaceDaemonClient::class, FakeWorkspaceDaemon::class);
         $lost = $this->task();
 
-        (new ReconcileTaskSessionsJob)->handle(app(WorkspaceDaemonClient::class), $this->reconciler());
+        app()->call([new ReconcileTaskSessionsJob, 'handle']);
 
         $this->assertFalse($lost->fresh()->session_open);
     }

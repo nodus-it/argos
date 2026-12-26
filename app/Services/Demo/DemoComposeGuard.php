@@ -74,6 +74,11 @@ final class DemoComposeGuard
             throw new RuntimeException('Preview contract refused ('.DemoConfigLocator::COMPOSE_PATH.'): '.implode('; ', $errors).'.');
         }
 
+        // No way out but the egress proxy on the preview network.
+        foreach (array_unique(['default', ...$networks]) as $network) {
+            $compose['networks'][$network] = [...(array) ($compose['networks'][$network] ?? []), 'internal' => true, 'driver_opts' => ['com.docker.network.bridge.inhibit_ipv4' => 'true']];
+        }
+
         return Yaml::dump($compose, 8, 2);
     }
 
@@ -136,7 +141,7 @@ final class DemoComposeGuard
         $names = array_is_list($networks) ? $networks : array_keys($networks);
         foreach ($names as $network) {
             if ((string) $network !== 'default' && ! in_array((string) $network, $declared, true)) {
-                $errors[] = "service `{$service}`: network `{$network}` must be declared under networks: (Argos adds argos_edge itself)";
+                $errors[] = "service `{$service}`: network `{$network}` must be declared under networks: (Argos adds the preview network itself)";
             }
         }
         foreach (array_is_list($networks) ? [] : $networks as $network => $options) {

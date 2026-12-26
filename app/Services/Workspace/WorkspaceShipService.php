@@ -55,7 +55,7 @@ class WorkspaceShipService
     public function draft(Task $task, User $by): array
     {
         Gate::forUser($by)->authorize('ship', $task);
-        $api = $this->daemon->for($task->workspace, 120);
+        $api = $this->daemon->forTask($task, 120);
         $empty = ['subject' => '', 'body' => '', 'changed_files' => 0, 'ahead' => 0];
 
         try {
@@ -87,7 +87,7 @@ class WorkspaceShipService
     public function pullRequestDraft(Task $task, User $by): array
     {
         Gate::forUser($by)->authorize('ship', $task);
-        $api = $this->daemon->for($task->workspace, 120);
+        $api = $this->daemon->forTask($task, 120);
         $base = 'origin/'.$task->base_branch;
 
         try {
@@ -129,7 +129,7 @@ class WorkspaceShipService
             throw WorkspaceException::translated('workspaces.ship.subject_required');
         }
 
-        $commit = WorkspaceException::wrapDaemon(fn () => $this->daemon->for($task->workspace, 120)->gitCommit($task->slug, $subject, $body, ['name' => $by->name, 'email' => $by->email]));
+        $commit = WorkspaceException::wrapDaemon(fn () => $this->daemon->forTask($task, 120)->gitCommit($task->slug, $subject, $body, ['name' => $by->name, 'email' => $by->email]));
         if ($commit === null) {
             throw WorkspaceException::translated('workspaces.ship.nothing_to_commit');
         }
@@ -149,7 +149,7 @@ class WorkspaceShipService
     public function push(Task $task, User $by, ?string $title = null, string $body = '', bool $draft = false, bool $pullRequest = true): string
     {
         Gate::forUser($by)->authorize('ship', $task);
-        $api = $this->daemon->for($task->workspace, 300);
+        $api = $this->daemon->forTask($task, 300);
         if (WorkspaceException::wrapDaemon(fn () => (int) $api->gitStatus($task->slug)['ahead'] === 0 && $this->nothingToShip($task, $api))) {
             throw WorkspaceException::translated('workspaces.ship.nothing');
         }
@@ -172,7 +172,7 @@ class WorkspaceShipService
             throw WorkspaceException::translated('workspaces.ship.subject_required');
         }
 
-        $api = $this->daemon->for($task->workspace, 300);
+        $api = $this->daemon->forTask($task, 300);
         $nothing = WorkspaceException::wrapDaemon(fn () => $api->gitCommit($task->slug, $subject, $body, ['name' => $by->name, 'email' => $by->email]) === null
             && (int) $api->gitStatus($task->slug)['ahead'] === 0 && $this->nothingToShip($task, $api));
         if ($nothing) {

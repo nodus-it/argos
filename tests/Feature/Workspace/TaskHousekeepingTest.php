@@ -78,7 +78,7 @@ class TaskHousekeepingTest extends TestCase
             'db_name' => 'task_stopped',
         ]);
 
-        $this->artisan('argos:tasks:cleanup')->expectsOutputToContain('2 finished task(s) cleaned up.')->assertSuccessful();
+        $this->artisan('argos:tasks:cleanup')->expectsOutputToContain('2 finished task(s) handed to the queue')->assertSuccessful();
 
         $this->assertNotNull($old->fresh()->cleaned_at);
         $this->assertNotNull($cancelled->fresh()->cleaned_at);
@@ -176,10 +176,11 @@ class TaskHousekeepingTest extends TestCase
     public function test_cleanup_says_where_unpushed_work_was_kept(): void
     {
         $task = $this->finished('unpushed', 20);
-        $this->mock(WorkspaceDaemonClient::class, function (MockInterface $mock): void {
+        $this->mock(WorkspaceDaemonClient::class, function (MockInterface $mock) use ($task): void {
             $api = \Mockery::mock(WorkspaceDaemonTransport::class);
             $api->shouldReceive('removeWorktree')->once()->andReturn('refs/argos/backup/unpushed');
-            $mock->shouldReceive('for')->andReturn($api);
+            $api->shouldReceive('importBackup')->once()->with($task->slug);
+            $mock->shouldReceive('forTask', 'for')->andReturn($api);
         });
 
         $this->artisan('argos:tasks:cleanup')->assertSuccessful();

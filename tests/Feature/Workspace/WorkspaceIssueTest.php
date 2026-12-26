@@ -107,6 +107,26 @@ class WorkspaceIssueTest extends TestCase
         $this->assertCount(2, $this->service()->search($this->workspace, ''));
     }
 
+    public function test_a_failing_search_says_why(): void
+    {
+        $failing = Mockery::mock(IssueTrackerContract::class);
+        $failing->shouldReceive('listIssues')->andThrow(new \RuntimeException('Bad Request (400)'));
+        $registry = Mockery::mock(IssueTrackerRegistry::class);
+        $registry->shouldReceive('has')->andReturn(true);
+        $registry->shouldReceive('make')->andReturn($failing);
+        $this->app->instance(IssueTrackerRegistry::class, $registry);
+        $service = $this->service();
+
+        $this->assertSame([], $service->search($this->workspace, 'login'));
+        $this->assertSame('Bad Request (400)', $service->searchError);
+
+        $this->actingAs($this->admin);
+        Livewire::test(TaskChat::class, ['workspaceId' => $this->workspace->id])
+            ->call('startCreating')
+            ->set('newIssueQuery', 'login')
+            ->assertSee(__('workspaces.task.ticket_search_failed', ['message' => 'Bad Request (400)']));
+    }
+
     public function test_workspaces_without_a_tracker_offer_no_issues(): void
     {
         $this->assertNull($this->service()->bindingFor(Workspace::factory()->create()));

@@ -40,6 +40,9 @@
         </ul>
     @endif
     @if (($p['kind'] ?? '') === 'prepare_failed' && $canWrite && $task->status === \App\Enums\TaskStatus::Preparing)
+        @if (($p['code'] ?? '') === 'auth' && auth()->user()?->can('update', $task->workspace))
+            <a class="ag-link" href="{{ \App\Filament\App\Resources\WorkspaceResource::getUrl('settings', ['record' => $task->workspace]) }}">{{ __('workspaces.events.prepare_renew_token') }}</a>
+        @endif
         <button type="button" class="ag-link" wire:click="retryPreparation">{{ __('workspaces.events.prepare_retry') }}</button>
     @endif
     @if (($p['kind'] ?? '') === 'ticket_comment')

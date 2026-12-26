@@ -9,6 +9,7 @@ use App\Enums\ApprovalStatus;
 use App\Enums\AutoTaskState;
 use App\Enums\SessionStatus;
 use App\Enums\TaskEventType;
+use App\Enums\TaskState;
 use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Models\TaskApproval;
@@ -90,6 +91,9 @@ class TaskOverview
     {
         if ($approval !== null) {
             return __('workspaces.switcher.text.approval', ['what' => $this->approvalSummary($approval)]);
+        }
+        if ($task->state() === TaskState::Failed) {
+            return __('workspaces.switcher.text.prepare_failed');
         }
         if ($group === self::WAITING) {
             return $task->auto_state === AutoTaskState::AwaitingPlanApproval ? __('workspaces.switcher.text.plan') : __('workspaces.switcher.text.waiting');

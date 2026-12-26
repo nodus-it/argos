@@ -228,6 +228,11 @@ class BitbucketGitService implements GitProviderContract
         }
     }
 
+    public function canAutoMerge(string $owner, string $repo, string $baseBranch): bool
+    {
+        return false;
+    }
+
     public function enableAutoMerge(string $owner, string $repo, int|string $number): bool
     {
         Log::channel('argos')->info('Bitbucket auto-merge not supported', ['owner_repo' => "{$owner}/{$repo}", 'number' => $number]);
@@ -286,7 +291,7 @@ class BitbucketGitService implements GitProviderContract
     }
 
     /**
-     * @return array{state: 'pending'|'success'|'failure'|'none', url: ?string, failed: list<array{name: string, url: ?string}>}
+     * @return array{state: 'pending'|'success'|'failure'|'none'|'unknown', url: ?string, failed: list<array{name: string, url: ?string}>}
      */
     private function checks(string $owner, string $repo, int|string $number): array
     {
@@ -310,7 +315,7 @@ class BitbucketGitService implements GitProviderContract
         }
 
         return [
-            'state' => $this->summarizeCheckStates($states),
+            'state' => $this->summarizeCheckStates($states, ! isset($this->unavailable['statuses'])),
             'url' => $failed[0]['url'] ?? $firstUrl,
             'failed' => $failed,
         ];

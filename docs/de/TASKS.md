@@ -6,12 +6,13 @@ Jede Unterhaltung mit Claude in einem [Workspace](WORKSPACES.md) ist eine
 - gehört einer Person (**Besitz**) und läuft über deren Claude-Abo — auch wenn
   Mitarbeitende schreiben,
 - hat ihren **eigenen Branch** (nach dem Branch-Muster des Workspaces), ihren
-  eigenen git-**Worktree** unter `/workspace/tasks/<slug>`, ihre **eigene
+  eigenen **Container** mit einem Klon unter `/workspace/tasks/<slug>` (unten:
+  ihr Worktree), ihre **eigene
   Datenbank** (und ihr eigenes Redis-Präfix), wenn der Workspace diese Dienste
   hat, bei Bedarf ihre eigene **Preview** und ihren eigenen **Pull Request**,
 - kann mit genau einem [Ticket](TICKETS.md) verknüpft sein.
 
-Die Aufgaben eines Workspaces teilen sich den Container, aber nicht ihre
+Die Aufgaben eines Workspaces teilen sich keine
 Dateien: Was Claude in einer Aufgabe ändert, taucht in keiner anderen auf.
 
 ## Inhalt
@@ -65,7 +66,7 @@ Fortschritt:
 
 1. Argos legt die Datenbank der Aufgabe `task_<slug>` im MySQL-Sidecar des
    Workspaces an (wenn MySQL aktiviert ist).
-2. Der Daemon fetcht den Haupt-Klon und legt den Worktree an: auf dem
+2. Der Container der Aufgabe startet und bekommt seinen Klon aus dem Haupt-Klon: auf dem
    Remote-Branch, wenn es ihn schon gibt (eine wieder aufgenommene Aufgabe),
    sonst auf dem frisch gefetchten Basis-Branch.
 3. Er schreibt die Werte der Aufgabe in die `.env` des Worktrees — ausgehend
@@ -169,6 +170,10 @@ drei Schritte klappen zu *N weitere Schritte anzeigen* zusammen.
   fortsetzen** dieselbe Claude-Unterhaltung fort.
 - Claude arbeitet im Worktree der Aufgabe. Slash-Commands, Skills und die
   `CLAUDE.md` des Repositorys werden wie in Claude Code geladen.
+- Claude hat im Container der Aufgabe einen **Headless-Browser** (Chromium, über
+  Playwright gesteuert): Es kann die dort gestartete App öffnen, durchklicken,
+  die Browser-Konsole lesen und Screenshots machen. Im Modus *Vor Änderungen
+  fragen* fragen diese Schritte wie jedes andere Werkzeug.
 
 Eine **Aktionsleiste** über dem Eingabefeld zeigt, was sich geändert hat —
 Dateien, hinzugefügte und entfernte Zeilen und den Stand der
@@ -349,14 +354,19 @@ neue Zeile verschieben** oder **Verwerfen**.
 `/gates`) führt die Quality-Gates im Worktree der Aufgabe aus:
 Artisan-Start, Pint auf geänderten Dateien, Pest/PHPUnit, PHPStan,
 Migrations-Syntax, Debug-Aufrufe und vorhandene Tests. Sie sind für
-PHP/Laravel-Projekte gemacht; bei anderen Stacks werden die Gates
-übersprungen.
+PHP/Laravel-Projekte gemacht; bei anderen Stacks werden sie übersprungen.
+Jedes Repository kann [eigene Gates](PREPARE-PROJECT.md#eigene-gates)
+mitbringen, und Docker-Compose-Stacks werden validiert.
 
 - **Baseline pro Basis-Commit:** Argos erfasst einmal, welche Tests und
   PHPStan-Fehler schon auf dem Basis-Commit fehlschlagen; alle Aufgaben auf
   diesem Commit teilen sie, sodass nur Fehler zählen, die die Aufgabe **neu
   einführt**. Ohne Baseline (wird noch erfasst oder ist fehlgeschlagen) zählt
   jeder Fehler.
+- **Ergebnis und Stand gehören zusammen:** Ändern sich nach einem Lauf Dateien,
+  sagt Argos das, statt das alte Ergebnis als aktuell zu zeigen, und die erneute
+  Prüfung eines einzelnen Gates behält die Ergebnisse der anderen nicht mehr.
+  Gates, die nichts geprüft haben, werden genannt, auch im Pull Request.
 - Ein Lauf gleichzeitig pro Aufgabe. Ein Klick auf ein Gate — auch ein grünes —
   öffnet seine **Gate-Details**: Ergebnis, Dauer, Zeitpunkt, den
   Baseline-Hinweis, das vollständige Log mit Suche und die betroffenen Dateien

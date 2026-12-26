@@ -76,6 +76,23 @@ final class GateRows
     }
 
     /**
+     * Labels of the fixed rows that did not check anything in a finished run:
+     * skipped, or not part of it. `$available` as in of().
+     *
+     * @param  list<string>|null  $available
+     * @return list<string>
+     */
+    public static function skipped(?WorkspaceGateRun $run, ?array $available = null): array
+    {
+        if ($run === null) {
+            return [];
+        }
+        $rows = array_filter(self::of($run, $available), fn (array $row): bool => $row['state'] === 'skip' || ($available !== null && $row['state'] === 'open'));
+
+        return array_values(array_column($rows, 'label'));
+    }
+
+    /**
      * The rows that failed.
      *
      * @return list<array{key: string, label: string, keys: list<string>, state: string, failed: list<string>, log: string}>

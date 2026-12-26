@@ -117,7 +117,7 @@ return [
         // On by default — a project's own `live_demo_enabled` toggle is the real
         // per-project gate, so this only governs whether the platform *can*
         // deploy demos at all. Operators without preview infra (Traefik +
-        // argos_edge + a base domain) can opt out with ARGOS_PREVIEW_ENABLED=false.
+        // its network + a base domain) can opt out with ARGOS_PREVIEW_ENABLED=false.
         'enabled' => (bool) env('ARGOS_PREVIEW_ENABLED', true),
         // Demos live at demo-ws-{slug}.{base_domain}. Defaults to the APP_URL host
         // (demos as subdomains of the app); locally that host has no wildcard
@@ -133,8 +133,9 @@ return [
         'scheme' => env('ARGOS_PREVIEW_SCHEME') ?: $appScheme,
         'port' => (int) $envOr('ARGOS_PREVIEW_PORT', $envOr('ARGOS_PORT', 8080)),
         'ttl_hours' => (int) $envOr('ARGOS_PREVIEW_TTL_HOURS', 24),
-        // External Docker network shared with Traefik (defined in docker-compose.yml).
-        'network' => $envOr('ARGOS_PREVIEW_NETWORK', 'argos_edge'),
+        // External Docker network shared with Traefik (defined in
+        // docker-compose.yml); like the workspaces' without a way out.
+        'network' => $envOr('ARGOS_PREVIEW_NETWORK', 'argos_previews'),
         // Shared volume where the manager writes one Traefik file-provider route
         // per demo (Traefik mounts it read-only). Matches ARGOS_TRAEFIK_DIR in
         // docker-compose.yml.
@@ -168,16 +169,44 @@ return [
         // Stop idle workspaces (container only; volumes stay) after this many
         // minutes without activity and without a busy task.
         'idle_minutes' => (int) $envOr('ARGOS_WORKSPACE_IDLE_MINUTES', 240),
+        // The same for the container of a single task; it starts again when the
+        // task is used. 0 = only with its workspace.
+        'task_idle_minutes' => (int) $envOr('ARGOS_TASK_IDLE_MINUTES', 30),
+        // Limits of each container (the workspace's own and one per task in use).
         'cpus' => (string) $envOr('ARGOS_WORKSPACE_CPUS', '2'),
         'memory' => (string) $envOr('ARGOS_WORKSPACE_MEMORY', '4g'),
         // Process limit per workspace container (fork bombs stay inside).
         'pids_limit' => (int) $envOr('ARGOS_WORKSPACE_PIDS_LIMIT', 4096),
         // Memory of each backing-service container (MySQL, Redis) of a workspace.
         'sidecar_memory' => (string) $envOr('ARGOS_WORKSPACE_SIDECAR_MEMORY', '1g'),
-        // Base URL the daemon uses to reach the manager on the argos_ws network.
+        // Base URL the daemon uses to reach the manager on the workspace network.
         'internal_url' => rtrim((string) $envOr('ARGOS_INTERNAL_URL', 'http://nginx'), '/'),
-        // Docker network shared by the manager and workspace containers.
-        'network' => $envOr('ARGOS_WORKSPACE_NETWORK', 'argos_ws'),
+        // Docker network shared by the manager and workspace containers. It has
+        // no way out: the internet is reached through the egress proxy only.
+        'network' => $envOr('ARGOS_WORKSPACE_NETWORK', 'argos_workspaces'),
+        'egress' => [
+            // allowlist: only the hosts below, the workspaces' repository and
+            // registry hosts and the extra hosts from their settings.
+            // open: every public address (private ones stay closed).
+            'mode' => $envOr('ARGOS_EGRESS', 'allowlist') === 'open' ? 'open' : 'allowlist',
+            // Empty: containers get no proxy (own network set-ups).
+            'proxy_url' => (string) env('ARGOS_EGRESS_PROXY_URL', 'http://egress:3128'),
+            // Volume shared with the proxy.
+            'dir' => (string) $envOr('ARGOS_EGRESS_DIR', '/data/egress'),
+            'extra_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) $envOr('ARGOS_EGRESS_ALLOW', ''))))),
+            'default_hosts' => [
+                // Claude
+                '.anthropic.com', '.claude.ai', '.claude.com',
+                // Git platforms
+                '.github.com', '.githubusercontent.com', '.githubassets.com', '.github.io', '.gitlab.com', '.bitbucket.org',
+                // Packages
+                '.packagist.org', 'getcomposer.org', '.npmjs.org', '.yarnpkg.com', 'nodejs.org', '.pypi.org', '.pythonhosted.org',
+                // Editor extensions
+                'open-vsx.org', '.openvsx.org', 'openvsx.eclipsecontent.org',
+                // Fonts that frontend builds download
+                'fonts.googleapis.com', '.gstatic.com', 'fonts.bunny.net',
+            ],
+        ],
         // forwardAuth target guarding code-<slug> (editor) and workspace demos.
         'gate_url' => $envOr('ARGOS_WORKSPACE_GATE_URL', 'http://nginx:80/_argos/workspace-gate'),
         // Lifetime of the editor access cookie set on code-<slug> hosts.

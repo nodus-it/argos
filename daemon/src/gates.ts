@@ -59,7 +59,7 @@ export function scriptRunner(script: string, cwd: string, extraEnv: Record<strin
  *
  * Baselines (which tests/PHPStan errors already fail on the base) are kept
  * per base commit in the layout's baselines folder: captured once in the
- * main clone, then copied into each worktree built on that commit, so tasks
+ * main clone, then copied into each task folder built on that commit, so tasks
  * on the same base share one capture.
  */
 export class GateRunner {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Services\Workspace\TaskContainers;
+use App\Testing\FakeTaskContainers;
 use App\Testing\FakeWorkspaceDaemon;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -18,6 +20,7 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
         $this->ensurePassportKeys();
         FakeWorkspaceDaemon::reset();
+        $this->app->singleton(TaskContainers::class, FakeTaskContainers::class);
         Filament::setCurrentPanel(Filament::getPanel('app'));
     }
 

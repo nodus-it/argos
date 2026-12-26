@@ -104,6 +104,9 @@ class WorkspaceService extends EntityService
             }
         }
         $workspace->fill(Arr::except($attributes, ['slug', 'status', 'daemon_token', 'container_name', 'created_by', 'repo_url', 'platform']))->save();
+        if ($workspace->wasChanged(['egress_hosts', 'composer_registries'])) {
+            app(EgressPolicy::class)->sync();
+        }
 
         return $workspace;
     }

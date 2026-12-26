@@ -68,6 +68,7 @@ requests answer `422` with `"code": "no_actor"`.
 | GET | `/api/v1/workspaces/{workspace}/tasks` | `tasks:read` | The workspace's tasks, last updated first (filters: `origin` = `manual`/`api`/`mcp`/`issue`, `archived=1` to include archived; max. 200) |
 | GET | `/api/v1/tasks/{task}` | `tasks:read` | One task |
 | POST | `/api/v1/workspaces/{workspace}/tasks` | `tasks:write` | [Start an automatic task](#start-a-task) |
+| POST | `/api/v1/tasks` | `tasks:write` | [Start a task by repository](#start-a-task-by-repository) |
 | POST | `/api/v1/tasks/{task}/messages` | `tasks:write` | Write into a task |
 | POST | `/api/v1/tasks/{task}/plan` | `tasks:write` | Decide a waiting plan |
 | POST | `/api/v1/tasks/{task}/pause` | `tasks:write` | Pause automation |
@@ -156,6 +157,7 @@ A task as the API returns it:
     "auto_merge": false,
     "gates": { "status": "passed", "results": { "...": "..." } },
     "ticket": { "key": "gitlab-42", "number": "42", "title": "…", "url": "https://…" },
+    "shared_config": { "name": "Company", "commit": "3f2a…" },
     "model": "sonnet",
     "permission_mode": "bypassPermissions",
     "cost_usd": 0.42,
@@ -185,6 +187,7 @@ A task as the API returns it:
 | `auto_merge` | Whether the provider's auto-merge is (to be) switched on |
 | `gates` | The latest gate run (`status`, per-gate `results`) or `null` |
 | `ticket` | The linked [ticket](TICKETS.md) or `null` |
+| `shared_config` | The [shared configuration](WORKSPACE-SETTINGS.md#shared-configuration) and the commit the task uses, or `null` |
 | `auto` | `null` for a task nobody runs automatically; otherwise the run state (`queued`, `planning`, `awaiting_plan_approval`, `implementing`, `gating`, `fixing`, `shipping`, `done`, `paused`, `failed`, `budget_exceeded`), its message, settings and counters |
 
 ### Start a task
@@ -201,6 +204,8 @@ with the task — it continues asynchronously; poll the task to follow it.
 | `auto_merge` | no | `true` switches on the provider's auto-merge once the pull request exists |
 | `issue` | no | Ticket number of the workspace's GitHub/GitLab/Linear integration: names the branch after it, links and reports back |
 | `ticket` | no | A ticket of your [own system](TICKETS.md#own-ticket-systems): `key` and `title` required, `url` and `body` optional. Cannot be combined with `issue`. |
+| `config_repository` | no | Name or id of a [shared configuration](WORKSPACE-SETTINGS.md#shared-configuration), or `off` (default: workspace setting) |
+| `callback_url` | no | Where to report status changes, see [Status webhook](#status-webhook) |
 | `agent_id` | no | One of the acting person's usable agents (default: their first) |
 | `model` | no | Model id or alias (`sonnet`, `opus`, …) |
 | `plan` | no | `off`, `auto` or `approve` (default: workspace setting) |
@@ -214,10 +219,60 @@ curl -X POST https://your-argos-host/api/v1/workspaces/01J.../tasks \
   -d '{"prompt": "Add a priority (low/medium/high) to notes", "plan": "approve", "auto_merge": true}'
 ```
 
-A stopped workspace is started; the task is prepared (worktree, database,
+A stopped workspace is started; the task is prepared (container, database,
 setup steps) and then runs. Its `auto.state` moves `queued → planning →
 (awaiting_plan_approval) → implementing → gating ⇄ fixing → shipping → done`;
 it can also end `failed` or `budget_exceeded`, or be `paused` by a person.
+
+### Start a task by repository
+
+`POST /api/v1/tasks` takes the same fields plus `repo_url` (required) and finds
+the workspace itself. HTTPS and SSH forms, with or without `.git`, mean the same
+repository. Without a match the answer is `422` `no_workspace_for_repo`, with
+more than one `several_workspaces_for_repo` — then use the workspace's id.
+
+```bash
+curl -X POST https://your-argos-host/api/v1/tasks \
+  -H "Authorization: Bearer YOUR_TOKEN" -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"repo_url": "https://github.com/acme/app", "prompt": "Add a priority to notes", "callback_url": "https://tracker.example/hooks/4711"}'
+```
+
+### Status webhook
+
+With `callback_url`, Argos posts JSON to that URL whenever the task's status
+changes (header `X-Argos-Event: task.status`):
+
+```json
+{
+  "event": "task.status",
+  "status": "finished",
+  "message": null,
+  "task": {
+    "id": "01J...",
+    "title": "Add a priority to notes",
+    "url": "https://your-argos-host/app/add-a-priority-to-notes",
+    "branch": "argos/add-a-priority-to-notes",
+    "base_branch": "main",
+    "pull_request": { "url": "https://github.com/acme/app/pull/7", "number": 7, "state": "open" }
+  },
+  "sent_at": "2026-01-15T09:30:00+00:00"
+}
+```
+
+| `status` | Meaning |
+|---|---|
+| `working` | Being prepared or worked on |
+| `waiting` | A person has to answer, approve or take over |
+| `finished` | The work is ready, with a pull request if the task ships one |
+| `failed` | Preparation or run failed; `message` says why |
+| `closed` | Merged or marked as done |
+| `cancelled` | Cancelled |
+
+The message leaves a few seconds after the change and carries the status of that
+moment, so short changes may be left out. It is not signed: put a secret into
+the URL, which Argos stores encrypted and never returns. Redirects are not
+followed.
 
 ### Steer a task
 
@@ -248,7 +303,7 @@ it can also end `failed` or `budget_exceeded`, or be `paused` by a person.
 - Writes that start asynchronous work return `202`.
 - Domain failures answer `422` with a `message` and a machine-readable `code`,
   e.g. `no_actor`, `no_usable_agent`, `no_plan_waiting`, `capacity` (too many
-  workspaces running), `no_connected_account`, and others named after the
+  workspaces running), `no_connected_account`, `no_workspace_for_repo`, and others named after the
   failure. A refused permission answers `403` with `"code": "forbidden"`.
 
 | Status | Meaning |

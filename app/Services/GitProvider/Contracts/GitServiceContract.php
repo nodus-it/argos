@@ -106,6 +106,12 @@ interface GitServiceContract
     public function markPullRequestReady(string $owner, string $repo, int|string $number): void;
 
     /**
+     * Whether the token's account may merge into `$baseBranch` and the
+     * repository has native auto-merge. Throws when it cannot be read.
+     */
+    public function canAutoMerge(string $owner, string $repo, string $baseBranch): bool;
+
+    /**
      * Turns on the provider's native auto-merge (GitHub auto-merge, GitLab
      * merge-when-pipeline-succeeds). Returns false — never throws — when the
      * repository/provider does not allow or support it.

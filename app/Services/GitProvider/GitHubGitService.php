@@ -227,6 +227,14 @@ class GitHubGitService implements GitProviderContract
         }
     }
 
+    public function canAutoMerge(string $owner, string $repo, string $baseBranch): bool
+    {
+        $repository = $this->getRepository($owner, $repo);
+
+        // GitHub reports `allow_auto_merge` only to accounts that may push.
+        return ($repository['permissions']['push'] ?? false) === true && ($repository['allow_auto_merge'] ?? false) === true;
+    }
+
     public function enableAutoMerge(string $owner, string $repo, int|string $number): bool
     {
         $pr = $this->getPullRequest($owner, $repo, $number);
@@ -361,7 +369,7 @@ class GitHubGitService implements GitProviderContract
     }
 
     /**
-     * @return array{state: 'pending'|'success'|'failure'|'none', url: ?string, failed: list<array{name: string, url: ?string}>}
+     * @return array{state: 'pending'|'success'|'failure'|'none'|'unknown', url: ?string, failed: list<array{name: string, url: ?string}>}
      */
     private function checks(string $owner, string $repo, string $sha, ?string $prUrl): array
     {
@@ -400,7 +408,7 @@ class GitHubGitService implements GitProviderContract
         }
 
         return [
-            'state' => $this->summarizeCheckStates($states),
+            'state' => $this->summarizeCheckStates($states, ! isset($this->unavailable['check runs']) && ! isset($this->unavailable['commit status'])),
             'url' => $failed[0]['url'] ?? ($states !== [] && $prUrl !== null ? $prUrl.'/checks' : null),
             'failed' => $failed,
         ];

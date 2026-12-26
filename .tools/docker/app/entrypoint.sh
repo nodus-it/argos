@@ -87,6 +87,8 @@ chown -R www-data:www-data /data
 TRAEFIK_DIR="${ARGOS_TRAEFIK_DIR:-/data/traefik}"
 mkdir -p "$TRAEFIK_DIR"
 chown -R www-data:www-data "$TRAEFIK_DIR"
+mkdir -p /data/egress
+chown -R www-data:www-data /data/egress
 if [[ "${ARGOS_ROLE:-app}" == "app" ]]; then
     cat > "$TRAEFIK_DIR/argos.yml" <<'YML'
 # Static catch-all route for the Argos app itself (file provider).
@@ -173,6 +175,9 @@ case "${ARGOS_ROLE:-app}" in
 
         php /app/artisan migrate --force --no-interaction
         php /app/artisan db:seed --class=AdminUserSeeder --force --no-interaction
+        # The proxy waits for this file; without it containers have no internet.
+        php /app/artisan argos:egress:sync --no-interaction
+        chown -R www-data:www-data /data/egress
         # Generate Passport keys once, into the persistent volume. www-data must
         # own them so php-fpm can read the 0600 key files.
         if [[ ! -f "${PASSPORT_KEYS_PATH}/oauth-private.key" ]]; then

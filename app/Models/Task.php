@@ -11,6 +11,7 @@ use App\Enums\TaskKind;
 use App\Enums\TaskOrigin;
 use App\Enums\TaskState;
 use App\Enums\TaskStatus;
+use App\Jobs\SendTaskStatusJob;
 use App\Services\Demo\DemoTarget;
 use App\Services\GitProvider\PullRequestDetails;
 use Illuminate\Database\Eloquent\Collection;
@@ -38,6 +39,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $parent_task_id
  * @property string $title
  * @property TaskStatus $status
+ * @property string|null $prepare_error
  * @property SessionStatus $session_status
  * @property AutoTaskState|null $auto_state
  * @property array{plan: string, ship: string, max_fix_rounds: int, max_turns: int, max_cost_usd: float, max_minutes: int}|null $auto_config
@@ -57,6 +59,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $base_commit
  * @property string|null $worktree_path
  * @property string|null $db_name
+ * @property Carbon|null $container_used_at
  * @property string|null $pr_url
  * @property int|null $pr_number
  * @property string|null $pr_state
@@ -67,6 +70,10 @@ use Illuminate\Support\Carbon;
  * @property bool $auto_merge
  * @property Carbon|null $shipped_at
  * @property array{binding_id?: string, provider: string, key?: string, number: string, owner?: string, project?: string, title: string, url: string, body?: string}|null $external_ref
+ * @property string|null $config_repository_id
+ * @property string|null $config_commit
+ * @property string|null $callback_url
+ * @property string|null $callback_status
  * @property string|null $restore_note
  * @property Carbon|null $done_at
  * @property Carbon|null $cleaned_at
@@ -76,6 +83,7 @@ use Illuminate\Support\Carbon;
  * @property-read Workspace $workspace
  * @property-read User|null $owner
  * @property-read User|null $creator
+ * @property-read ConfigRepository|null $configRepository
  * @property-read AgentCredential|null $agentCredential
  * @property-read Task|null $parent
  * @property-read Collection<int, TaskMember> $members
@@ -100,6 +108,7 @@ class Task extends Model implements DemoTarget
         'parent_task_id',
         'title',
         'status',
+        'prepare_error',
         'session_status',
         'permission_mode',
         'model',
@@ -115,6 +124,7 @@ class Task extends Model implements DemoTarget
         'base_commit',
         'worktree_path',
         'db_name',
+        'container_used_at',
         'pr_url',
         'pr_number',
         'pr_state',
@@ -125,10 +135,21 @@ class Task extends Model implements DemoTarget
         'auto_merge',
         'shipped_at',
         'external_ref',
+        'config_repository_id',
+        'config_commit',
+        'callback_url',
+        'callback_status',
         'done_at',
         'cleaned_at',
         'archived_at',
     ];
+
+    protected $hidden = ['callback_url'];
+
+    protected static function booted(): void
+    {
+        static::saved(fn (Task $task) => SendTaskStatusJob::dispatchIfChanged($task));
+    }
 
     protected $attributes = [
         'kind' => 'task',
@@ -153,6 +174,7 @@ class Task extends Model implements DemoTarget
             'cost_usd' => 'decimal:4',
             'session_open' => 'boolean',
             'queued_at' => 'datetime',
+            'container_used_at' => 'datetime',
             'pr_number' => 'integer',
             'pr_checks' => 'array',
             'pr_conflicts' => 'boolean',
@@ -160,6 +182,7 @@ class Task extends Model implements DemoTarget
             'auto_merge' => 'boolean',
             'shipped_at' => 'datetime',
             'external_ref' => 'array',
+            'callback_url' => 'encrypted',
             'done_at' => 'datetime',
             'cleaned_at' => 'datetime',
             'archived_at' => 'datetime',
@@ -181,6 +204,27 @@ class Task extends Model implements DemoTarget
         return ! $this->session_open && in_array($this->session_status, [SessionStatus::Closed, SessionStatus::Error], true) && $this->claude_session_id !== null;
     }
 
+    /** The task's own container (see TaskContainers). */
+    public function containerName(): string
+    {
+        return 'argos-task-'.strtolower($this->id);
+    }
+
+    /**
+     * Bearer token between the manager and the task's daemon: derived, so a
+     * task's container never learns the workspace's token or another task's.
+     */
+    public function daemonToken(): string
+    {
+        return hash_hmac('sha256', 'argos-task:'.$this->id, $this->workspace->daemon_token);
+    }
+
+    /** What the task's editor asks for (see Workspace::editorToken()). */
+    public function editorToken(): string
+    {
+        return hash_hmac('sha256', 'argos-editor', $this->daemonToken());
+    }
+
     /** A pull request that can still change (open or draft). */
     public function hasOpenPullRequest(): bool
     {
@@ -200,7 +244,7 @@ class Task extends Model implements DemoTarget
         }
 
         return match ($this->status) {
-            TaskStatus::Preparing => TaskState::Preparing,
+            TaskStatus::Preparing => $this->prepare_error === null ? TaskState::Preparing : TaskState::Failed,
             TaskStatus::Done => TaskState::Done,
             TaskStatus::Cancelled => TaskState::Cancelled,
             TaskStatus::PrOpen, TaskStatus::Active => match (true) {
@@ -235,6 +279,12 @@ class Task extends Model implements DemoTarget
     public function workspace(): BelongsTo
     {
         return $this->belongsTo(Workspace::class);
+    }
+
+    /** @return BelongsTo<ConfigRepository, $this> */
+    public function configRepository(): BelongsTo
+    {
+        return $this->belongsTo(ConfigRepository::class);
     }
 
     /** @return BelongsTo<User, $this> */

@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string $workspace_id
  * @property string $task_id
  * @property string|null $base_commit
+ * @property string|null $fingerprint
  * @property int|null $triggered_by
  * @property GateRunStatus $status
  * @property array<string, string>|null $gates
@@ -42,7 +43,7 @@ class WorkspaceGateRun extends Model
 
     use HasUlids;
 
-    protected $fillable = ['workspace_id', 'task_id', 'base_commit', 'triggered_by', 'status', 'gates', 'logs', 'log_runs', 'baseline', 'only', 'message', 'started_at', 'finished_at'];
+    protected $fillable = ['workspace_id', 'task_id', 'base_commit', 'fingerprint', 'triggered_by', 'status', 'gates', 'logs', 'log_runs', 'baseline', 'only', 'message', 'started_at', 'finished_at'];
 
     protected function casts(): array
     {
@@ -82,6 +83,12 @@ class WorkspaceGateRun extends Model
     public function ranGates(): array
     {
         return array_filter($this->gates ?? [], fn (string $result): bool => $result !== 'skip');
+    }
+
+    /** Whether the run checked other changes than those with `$fingerprint` (unknown counts as current). */
+    public function isStale(?string $fingerprint): bool
+    {
+        return $this->fingerprint !== null && $fingerprint !== null && $this->fingerprint !== $fingerprint;
     }
 
     /** The run whose log files hold `$gate` (an earlier one after re-checking another gate). */

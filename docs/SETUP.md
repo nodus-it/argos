@@ -145,7 +145,7 @@ is pulled; worker images are built on demand on the host.
 | `nginx` | `nginx:1.27-alpine` | Serves static assets and proxies dynamic requests to the app's PHP-FPM socket. Sits behind Traefik. |
 | `queue` | `ghcr.io/nodus-it/argos-app` | Laravel Horizon worker — runs background jobs on Redis: workspace provisioning, task preparation, image builds, previews, automatic tasks, ticket webhooks. Same image as `app`. |
 | `scheduler` | `ghcr.io/nodus-it/argos-app` | Laravel scheduler (`schedule:work`) — dispatches recurring jobs (issue polling, pull-request and ticket-comment sync, idle stop, task cleanup). Same image as `app`. |
-| workspace containers | built from `argos-worker:<stack>-<hash>-<lib>-<agent>-<version>` | One container per running workspace, with a git worktree per task, started by the `app`/`queue` services. **All AI runs here** — the manager never touches Claude directly. The image is built on demand from the workspace's stack (built-in or `.argos/worker.dockerfile`) × the agent, plus the workspace daemon and VS Code. |
+| workspace containers | built from `argos-worker:<stack>-<hash>-<lib>-<agent>-<version>` | One container per running workspace plus one per active task, started by the `app`/`queue` services. **All AI runs here** — the manager never touches Claude directly. The image is built on demand from the workspace's stack (built-in or `.argos/worker.dockerfile`) × the agent, plus the workspace daemon and VS Code. |
 
 The host port is set by **`ARGOS_PORT`** (default `8080`), mapped to
 **Traefik's** port 80. Everything not matched by a live-demo host rule falls
@@ -317,8 +317,10 @@ subscription and starting a task.
 [Workspaces](WORKSPACES.md) need, on top of the stack described above:
 
 - the `reverb` service (live updates; part of the compose file),
-- the `argos_ws` Docker network (created by compose) — workspace containers,
+- the `argos_workspaces` Docker network (created by compose) — workspace containers,
   the manager, nginx and Traefik share it; db and Redis do not,
+- the `egress` service, the containers' only way to the internet (see
+  [Network access](CONFIGURATION.md#network-access)),
 - wildcard DNS for `code-<workspace>.<base-domain>` and
   `demo-<workspace>-<task>.<base-domain>` (the same base domain as previews).
 

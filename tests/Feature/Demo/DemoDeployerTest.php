@@ -110,7 +110,7 @@ class DemoDeployerTest extends TestCase
             'target' => '/var/www/html',
             'volume' => ['subpath' => 'tasks/'.$task->slug],
         ]], Yaml::parse($yaml)['services']['app']['volumes']);
-        $this->assertStringContainsString('argos_edge', $yaml);
+        $this->assertStringContainsString('argos_previews', $yaml);
         $this->assertStringContainsString('demo-feat1', $yaml);
         // No Traefik labels — routing is file-provider, not docker-provider.
         $this->assertStringNotContainsString('traefik', $yaml);
@@ -119,7 +119,7 @@ class DemoDeployerTest extends TestCase
         // declared external at the top level, or `compose up` rejects the
         // project ("undefined volume").
         $parsed = Yaml::parse($yaml);
-        $this->assertTrue($parsed['networks']['argos_edge']['external']);
+        $this->assertTrue($parsed['networks']['argos_previews']['external']);
         $this->assertTrue($parsed['volumes'][$workspace->volumeName()]['external']);
 
         // The external URL (incl. port) must be pinned so Laravel/Vite emit

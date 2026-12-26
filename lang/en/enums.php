@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    'commit_mode' => [
+        'auto' => 'Claude commits on its own',
+        'on_request' => 'Only when asked',
+    ],
     'worker_source' => [
         'standard' => 'Standard',
         'byoi' => 'Bring Your Own Image (BYOI)',
@@ -119,6 +123,7 @@ return [
     ],
     'task_state' => [
         'preparing' => 'Preparing',
+        'failed' => 'Failed',
         'running' => 'Running',
         'waiting' => 'Waiting for you',
         'ready' => 'Ready',

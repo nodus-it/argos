@@ -188,6 +188,20 @@ class TaskActionsTest extends TestCase
         $this->assertSame($second->id, $second->logRunFor('pest'));
     }
 
+    public function test_a_repositorys_own_gate_can_be_checked_again_once_it_ran(): void
+    {
+        $task = $this->task($this->ada);
+        $gates = app(WorkspaceGateService::class);
+        $this->assertFalse($gates->canRunAlone($task, 'yaml_lint'));
+
+        WorkspaceGateRun::query()->create(['workspace_id' => $this->workspace->id, 'task_id' => $task->id, 'triggered_by' => $this->ada->id, 'status' => GateRunStatus::Failed, 'gates' => ['yaml_lint' => 'fail'], 'started_at' => now(), 'finished_at' => now()]);
+        $this->assertTrue($gates->canRunAlone($task, 'yaml_lint'));
+        Livewire::actingAs($this->ada)->test(GateDetail::class, ['workspaceId' => $this->workspace->id])
+            ->call('show', $task->id, 'yaml_lint')
+            ->assertSee('Yaml lint')
+            ->assertSee(__('workspaces.gates.rerun_one'));
+    }
+
     public function test_unknown_gates_cannot_be_checked_alone(): void
     {
         $this->expectException(WorkspaceException::class);
@@ -278,7 +292,7 @@ class TaskActionsTest extends TestCase
 
                 return null;
             });
-            $mock->shouldReceive('for')->andReturn($api);
+            $mock->shouldReceive('forTask')->andReturn($api);
         });
 
         app(TaskService::class)->discard($task->fresh(), $this->ada);

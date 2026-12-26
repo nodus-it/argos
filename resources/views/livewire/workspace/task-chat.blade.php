@@ -148,6 +148,8 @@
                                             <li><button type="button" role="option" wire:click="chooseIssue(@js((string) $number))">{{ $label }}</button></li>
                                         @endforeach
                                     </ul>
+                                @elseif ($issueError !== null)
+                                    <small class="t-err">{{ __('workspaces.task.ticket_search_failed', ['message' => $issueError]) }}</small>
                                 @elseif ($newIssueQuery !== '')
                                     <small class="muted">{{ __('workspaces.task.ticket_none') }}</small>
                                 @endif
@@ -166,7 +168,19 @@
                         @error('newBaseBranch') <small class="t-err">{{ $message }}</small> @enderror
                         <small class="muted">{{ __('workspaces.task.base_branch_help') }}</small>
                     </label>
-                    @if ($workspace->platform !== \App\Enums\GitProvider::Bitbucket)
+                    @if (count($configOptions) > 1)
+                    <label class="ws-field">
+                        <span>{{ __('config_repositories.label') }}</span>
+                        <select class="ws-select" wire:model="newConfig" data-testid="new-config">
+                            <option value="">{{ __('config_repositories.inherit_workspace', ['name' => $workspaceConfig ?? __('config_repositories.off')]) }}</option>
+                            @foreach ($configOptions as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        <small class="muted">{{ __('config_repositories.task_help') }}</small>
+                    </label>
+                    @endif
+                    @if ($canAutoMerge)
                     <label class="ws-inline">
                         <input type="checkbox" wire:model="newAutoMerge" data-testid="new-auto-merge">
                         <span>{{ __('workspaces.pr.auto_merge') }} — <span class="muted">{{ __('workspaces.pr.auto_merge_help') }}</span></span>

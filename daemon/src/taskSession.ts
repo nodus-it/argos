@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Options, PermissionMode, PermissionResult, PermissionUpdate, SDKUserMessage, EffortLevel } from '@anthropic-ai/claude-agent-sdk';
 import { ApprovalRegistry } from './approvals.js';
-import { agentConfigDir, applyClaudeBin, claudeChildEnv, type SessionEnvironment } from './claudeEnv.js';
+import { agentConfigDir, applyClaudeBin, browserServers, claudeChildEnv, type SessionEnvironment } from './claudeEnv.js';
 import type { EventSink, PendingEvent, TaskState } from './events.js';
+import { sharedConfig } from './sharedConfig.js';
 import { guardDecision, type GuardMode } from './guard.js';
 import { InputQueue } from './inputQueue.js';
 import { taskEnv } from './layout.js';
@@ -226,6 +227,7 @@ export class TaskSession {
         const guard = this.params.guard;
         // Plan mode writes the plan file into the agent's config dir.
         const allowed = [join(agentConfigDir(this.environment, this.params.agentId), 'plans')];
+        const shared = sharedConfig(this.environment.workspaceDir);
         const options: Options = {
             cwd: root,
             includePartialMessages: true,
@@ -234,7 +236,9 @@ export class TaskSession {
             model: this.params.model,
             ...(this.params.effort ? { effort: this.params.effort } : {}),
             settingSources: ['project', 'local'],
-            systemPrompt: { type: 'preset', preset: 'claude_code', append: this.params.appendSystemPrompt ?? '' },
+            systemPrompt: { type: 'preset', preset: 'claude_code', append: [this.params.appendSystemPrompt ?? '', shared.instructions].filter((text) => text !== '').join('\n\n') },
+            plugins: shared.plugins,
+            mcpServers: browserServers(this.environment),
             canUseTool: (toolName, input, options) => this.canUseTool(toolName, input, options),
             hooks: {
                 PreToolUse: [

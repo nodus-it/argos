@@ -134,6 +134,9 @@ Previews eingespeist:
   `packages.filamentphp.com`), **Username** (Standard `token`), **Token**
   (Pflicht). Argos baut daraus einen `COMPOSER_AUTH`-HTTP-Basic-Blob.
 - **Weitere Environment-Variablen** — **Name** (Pflicht) und **Wert**.
+- **Weitere Hosts** (nicht geheim) — Hosts, die die Container zusätzlich zu den
+  eingebauten erreichen dürfen; `*.example.com` schließt Subdomains ein. Sie
+  gelten für alle Workspaces, siehe [Netzzugang](CONFIGURATION.md#netzzugang).
 
 Regeln:
 
@@ -179,8 +182,8 @@ Nur auf der Einstellungsseite, schreibgeschützt plus Aktionen:
 |---|---|---|
 | Parallele Sessions | `3` | Wie viele Aufgaben gleichzeitig mit Claude sprechen dürfen (1–20). Weitere Nachrichten warten in der [Session-Warteschlange](TASKS.md#session-warteschlange). |
 | Parallele Previews | `3` | Gleichzeitig laufende Previews (1–20); eine weitere stoppt die älteste. |
-| CPU-Grenze (Kerne) | `ARGOS_WORKSPACE_CPUS` | Für den Workspace-Container, 0,25–64. |
-| Arbeitsspeicher-Grenze (MB) | `ARGOS_WORKSPACE_MEMORY` | Für den Workspace-Container, 512–262144. |
+| CPU-Grenze (Kerne) | `ARGOS_WORKSPACE_CPUS` | Für jeden Container (Workspace und Aufgabe), 0,25–64. |
+| Arbeitsspeicher-Grenze (MB) | `ARGOS_WORKSPACE_MEMORY` | Für jeden Container (Workspace und Aufgabe), 512–262144. |
 | Erledigte Aufgaben aufräumen nach (Tagen) | `14` | Preview, Worktree und Datenbank einer erledigten oder abgebrochenen Aufgabe werden nach so vielen Tagen entfernt (1–365); Unterhaltung, Remote-Branch und Pull Request bleiben. |
 
 CPU und Arbeitsspeicher gelten ab dem nächsten Container-Start.
@@ -212,6 +215,34 @@ Installation aus der [Konfiguration](CONFIGURATION.md#automatische-aufgaben).
 | Wenn fertig | *Pull Request* (`pr`), *Entwurfs-Pull-Request* (`draft_pr`), *Nur committen und pushen* (`none`). |
 | Gate-Fix-Runden | Wie oft Claude versuchen darf, fehlschlagende Quality Gates zu beheben, bevor trotzdem ausgeliefert wird (0–20). |
 | Max. Turns, Max. Kosten (USD), Max. Laufzeit (Minuten) | Budgets, die einen Lauf stoppen. Kosten von `0` bedeuten kein Limit. |
+
+Diese Felder gelten für jede Aufgabe des Workspaces, automatisch oder nicht:
+
+| Feld | Bedeutung |
+|---|---|
+| Gemeinsame Konfiguration | Die [gemeinsame Konfiguration](#gemeinsame-konfiguration), die neue Aufgaben bekommen: der Standard der Installation, eine andere oder keine. |
+| Commits | *Claude committet selbst* (Standard), sobald ein Teil fertig ist, oder nur auf Aufforderung — dann warten die Änderungen in der Aufgabe darauf, dass Menschen sie committen. Beim Ausliefern wird in beiden Fällen committet, was übrig ist. Gilt ab dem Start einer Session. |
+
+### Gemeinsame Konfiguration
+
+Anweisungen und Skills, die projektübergreifend gelten, liegen in einem eigenen
+Git-Repository. Argos-Admins tragen es unter **Administration → Gemeinsame
+Konfigurationen** ein (HTTPS-URL, Branch, für private Repositorys ein Token mit
+Leserecht) und können eine als Standard festlegen. Argos übernimmt, von der
+obersten Ebene oder aus `.claude/`:
+
+| Pfad | Zweck |
+|---|---|
+| `CLAUDE.md` | Anweisungen für jede Aufgabe |
+| `rules/*.md` | Weitere Anweisungen, ein Thema pro Datei |
+| `skills/<name>/SKILL.md` | Skills, die Claude laden kann |
+
+Hooks, MCP-Server und Einstellungen werden **nicht** übernommen. Gewählt wird
+auf drei Ebenen, die untere gewinnt: Standard der Installation, Workspace,
+einzelne Aufgabe. Eine Aufgabe holt das Repository bei ihrem Start,
+schreibgeschützt, und behält diesen Commit, bis sie fertig ist; Änderungen
+gelten für neue Aufgaben. `CLAUDE.md` und `.claude/` des Projekts wirken weiter
+wie gewohnt.
 
 ## Mitglieder
 

@@ -124,6 +124,9 @@ container (setup steps, Claude's commands, gates) and into previews:
   `packages.filamentphp.com`), **Username** (default `token`), **Token**
   (required). Argos builds one `COMPOSER_AUTH` HTTP-basic blob from them.
 - **Additional environment variables** — **Name** (required) and **Value**.
+- **Extra hosts** (not secret) — hosts the containers may reach besides the
+  built-in ones; `*.example.com` includes subdomains. They apply to all
+  workspaces, see [Network access](CONFIGURATION.md#network-access).
 
 Rules:
 
@@ -165,8 +168,8 @@ Only on the settings page, read-only plus actions:
 |---|---|---|
 | Parallel sessions | `3` | How many tasks may talk to Claude at the same time (1–20). Further messages wait in the [session queue](TASKS.md#session-queue). |
 | Parallel previews | `3` | Running previews at once (1–20); starting one more stops the oldest. |
-| CPU limit (cores) | `ARGOS_WORKSPACE_CPUS` | For the workspace container, 0.25–64. |
-| Memory limit (MB) | `ARGOS_WORKSPACE_MEMORY` | For the workspace container, 512–262144. |
+| CPU limit (cores) | `ARGOS_WORKSPACE_CPUS` | For each container (workspace and task), 0.25–64. |
+| Memory limit (MB) | `ARGOS_WORKSPACE_MEMORY` | For each container (workspace and task), 512–262144. |
 | Clean up finished tasks after (days) | `14` | Preview, worktree and database of a done or cancelled task are removed after this many days (1–365); conversation, remote branch and pull request stay. |
 
 CPU and memory apply from the next container start.
@@ -196,6 +199,32 @@ empty fields use the installation defaults from
 | When done | *Pull request* (`pr`), *Draft pull request* (`draft_pr`), *Commit and push only* (`none`). |
 | Gate fix rounds | How often Claude may try to fix failing quality gates before shipping anyway (0–20). |
 | Max. turns, Max. cost (USD), Max. runtime (minutes) | Budgets that stop a run. A cost of `0` means no limit. |
+
+These apply to every task of the workspace, automatic or not:
+
+| Field | Meaning |
+|---|---|
+| Shared configuration | The [shared configuration](#shared-configuration) new tasks get: the installation's default, another one, or none. |
+| Commits | *Claude commits on its own* (default) whenever a part is finished, or only when asked — then the changes wait in the task for people to commit. Shipping commits what is left either way. Applies when a session starts. |
+
+### Shared configuration
+
+Instructions and skills that apply across projects live in a Git repository of
+their own. Argos administrators register it under **Administration → Shared
+configurations** (HTTPS URL, branch, a read-only token for private ones) and may
+make one the default. Argos takes over, from the top level or from `.claude/`:
+
+| Path | Use |
+|---|---|
+| `CLAUDE.md` | Instructions for every task |
+| `rules/*.md` | More instructions, one topic per file |
+| `skills/<name>/SKILL.md` | Skills Claude can load |
+
+Hooks, MCP servers and settings are **not** taken over. The choice is made on
+three levels, the lower one wins: installation default, workspace, single task.
+A task fetches the repository at its start, read-only, and keeps that commit
+until it is done; changes apply to new tasks. The project's own `CLAUDE.md`
+and `.claude/` keep working as usual.
 
 ## Members
 

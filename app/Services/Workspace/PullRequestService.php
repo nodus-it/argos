@@ -8,6 +8,7 @@ use App\Enums\TaskStatus;
 use App\Jobs\Workspace\RefreshPullRequestJob;
 use App\Models\Task;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Services\GitProvider\GitServiceFactory;
 use App\Services\GitProvider\PullRequestDetails;
 use App\Services\IssueTracker\IssueRunReporter;
@@ -32,6 +33,9 @@ class PullRequestService
 
     /** How long details are kept at all (the scheduled sync renews them). */
     private const KEEP_SECONDS = 3600;
+
+    /** How long the answer of canAutoMerge() is kept. */
+    private const PERMISSION_SECONDS = 600;
 
     public function __construct(
         private readonly GitServiceFactory $git,
@@ -179,6 +183,9 @@ class PullRequestService
     public function setAutoMerge(Task $task, User $by, bool $on): void
     {
         Gate::forUser($by)->authorize('ship', $task);
+        if ($on && ! $this->canAutoMerge($task->workspace, $task->base_branch)) {
+            throw WorkspaceException::translated('workspaces.pr.auto_merge_not_permitted');
+        }
         if ($task->pr_number === null) {
             // No pull request yet: remembered and switched on when shipping opens it.
             $task->forceFill(['auto_merge' => $on])->save();
@@ -195,6 +202,32 @@ class PullRequestService
         $task->forceFill(['auto_merge' => $on])->save();
         $this->notices->notice($task, $on ? 'auto_merge_on' : 'auto_merge_off', $by);
         Cache::forget($this->cacheKey($task));
+    }
+
+    /**
+     * Whether the workspace's repository access may merge into the branch on
+     * its own; without that the option is not offered. An answer that could
+     * not be read counts as no, and is asked again soon.
+     */
+    public function canAutoMerge(Workspace $workspace, string $baseBranch): bool
+    {
+        $key = 'ws-auto-merge:'.$workspace->id.':'.md5($baseBranch.'|'.$workspace->getRawOriginal('token').'|'.$workspace->connected_account_id);
+        $known = Cache::get($key);
+        if (is_bool($known)) {
+            return $known;
+        }
+
+        [$owner, $repo] = $workspace->ownerAndRepo();
+        try {
+            $allowed = $this->git->forWorkspace($workspace)->canAutoMerge($owner, $repo, $baseBranch);
+            Cache::put($key, $allowed, self::PERMISSION_SECONDS);
+        } catch (Throwable $e) {
+            Log::channel('argos')->info('Merge permission could not be read', ['workspace' => $workspace->id, 'error' => $e->getMessage()]);
+            Cache::put($key, false, 60);
+            $allowed = false;
+        }
+
+        return $allowed;
     }
 
     /** A freshly opened pull request of a task that wants auto-merge gets it. */

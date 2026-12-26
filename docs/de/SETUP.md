@@ -150,7 +150,7 @@ werden bedarfsgesteuert auf dem Host gebaut.
 | `nginx` | `nginx:1.27-alpine` | Liefert statische Assets aus und leitet dynamische Anfragen an den PHP-FPM-Socket der App weiter. Sitzt hinter Traefik. |
 | `queue` | `ghcr.io/nodus-it/argos-app` | Laravel-Horizon-Worker — führt Hintergrund-Jobs auf Redis aus: Workspace-Bereitstellung, Vorbereitung von Aufgaben, Image-Builds, Previews, automatische Aufgaben, Ticket-Webhooks. Gleiches Image wie `app`. |
 | `scheduler` | `ghcr.io/nodus-it/argos-app` | Laravel-Scheduler (`schedule:work`) — stößt wiederkehrende Jobs an (Issue-Polling, Abgleich von Pull Requests und Ticket-Kommentaren, Stopp bei Inaktivität, Aufräumen von Aufgaben). Gleiches Image wie `app`. |
-| Workspace-Container | gebaut aus `argos-worker:<stack>-<hash>-<lib>-<agent>-<version>` | Ein Container pro laufendem Workspace, mit einem Git-Worktree pro Aufgabe, gestartet von den Diensten `app`/`queue`. **Hier läuft die gesamte KI** — der Manager berührt Claude niemals direkt. Das Image wird bedarfsgesteuert aus dem Stack des Workspaces (eingebaut oder `.argos/worker.dockerfile`) × dem Agent gebaut, plus Workspace-Daemon und VS Code. |
+| Workspace-Container | gebaut aus `argos-worker:<stack>-<hash>-<lib>-<agent>-<version>` | Ein Container pro laufendem Workspace und einer pro aktiver Aufgabe, gestartet von den Diensten `app`/`queue`. **Hier läuft die gesamte KI** — der Manager berührt Claude niemals direkt. Das Image wird bedarfsgesteuert aus dem Stack des Workspaces (eingebaut oder `.argos/worker.dockerfile`) × dem Agent gebaut, plus Workspace-Daemon und VS Code. |
 
 Der Host-Port wird über **`ARGOS_PORT`** (Standard `8080`) gesetzt und auf
 **Traefiks** Port 80 abgebildet. Alles, was nicht von einer Live-Demo-Host-Regel
@@ -335,8 +335,10 @@ hinterlegen und eine Aufgabe starten.
 [Workspaces](WORKSPACES.md) brauchen zusätzlich zum oben beschriebenen Stack:
 
 - den Dienst `reverb` (Live-Updates; Teil der Compose-Datei),
-- das Docker-Netz `argos_ws` (legt Compose an) — Workspace-Container, Manager,
+- das Docker-Netz `argos_workspaces` (legt Compose an) — Workspace-Container, Manager,
   nginx und Traefik teilen es; db und Redis nicht,
+- den Dienst `egress`, den einzigen Weg der Container ins Internet (siehe
+  [Netzzugang](CONFIGURATION.md#netzzugang)),
 - Wildcard-DNS für `code-<workspace>.<base-domain>` und
   `demo-<workspace>-<task>.<base-domain>` (dieselbe Basisdomain wie die
   Previews).

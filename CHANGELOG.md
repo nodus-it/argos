@@ -13,7 +13,14 @@ a **task**. See [Workspaces](docs/WORKSPACES.md).
 
 - **Workspace = project, conversation = task (breaking, fresh start):** a workspace holds the repository with its stack, services, secrets, preview settings, limits and integrations; it is created by Argos admins only (in the app, via `POST /api/v1/workspaces`) and has members with the roles admin / member / viewer. Projects, the old workspaces, threads, tasks and demos are deleted by the migration.
 - **Tasks:** each task has an owner whose Claude subscription it runs on, invited collaborators, its own git worktree and branch (workspace branch pattern, `<ticket>-<title>` or `argos/<title>`), its own database and setup steps (`.argos/setup.sh`, else the Laravel defaults), gates, checkpoints, review and preview. Status groups waiting / running / ready / pull request open / done; a session queue when the workspace or subscription limit is reached; hand over, invite, follow-up task, cancel, archive, delete; finished tasks are cleaned up after the workspace's `cleanup_after_days` (the conversation stays).
-- **One container per workspace:** a long-lived container with the TypeScript workspace daemon, OpenVSCode Server and MySQL/Redis sidecars; the main clone lives in `/workspace/repo`, tasks in `/workspace/tasks/<slug>`. A guard asks before Claude touches files outside the task's worktree.
+- **One container per task:** every task runs in a container of its own with its own clone, the TypeScript workspace daemon and OpenVSCode Server; it cannot reach another task's files, repository or conversation. It starts on demand and is removed after `ARGOS_TASK_IDLE_MINUTES` without use. The workspace's container keeps the main clone, MySQL/Redis run as sidecars. A guard asks before Claude touches files outside the task's folder.
+- **Shared configuration:** instructions (`CLAUDE.md`, rules) and skills for all projects from a Git repository, chosen on three levels (installation, workspace, task), read-only and pinned per task. See [Workspace Settings](docs/WORKSPACE-SETTINGS.md#shared-configuration).
+- **Browser checks:** every task has a headless Chromium that Claude opens the app with, including console and screenshots. The workspace image grows to about 4 GB.
+- **Restricted network access:** workspace, task and preview containers reach the internet only through a proxy with an allowlist (Claude, Git platforms, package registries, the workspaces' own hosts and extra hosts from their settings); internal networks and the Docker host are closed. See [Network access](docs/CONFIGURATION.md#network-access).
+- **Commits:** a workspace decides whether Claude commits finished parts itself or only when asked.
+- **Gates of your own:** scripts in `.argos/gates/` run with the quality gates, and Docker Compose stacks are validated without starting them. See [Preparing a project](docs/PREPARE-PROJECT.md#gates-of-your-own).
+- **Honest gate results:** a gate result is marked as outdated once files changed since the run, and gates that checked nothing are named instead of counting as green.
+- **Handing tasks over:** `POST /api/v1/tasks` (and MCP `task_create`) finds the workspace by repository URL; with `callback_url` the task reports its status changes to another system. See [REST API](docs/REST-API.md#start-a-task-by-repository).
 - **In the browser:** live streaming, approvals and questions as cards for every member, presence and typing, images and `@file` mentions, Argos `/` commands plus the session's Claude Code commands, mode and model switch, Stop, checkpoints with *Reset to here*, a review mode with line comments, quality gates with logs and *send errors to Claude*.
 - **My work and the switcher:** The start page `/` is *My work* — own and invited tasks across all workspaces, waiting first. The task switcher (⌘J) groups tasks by status, filters "mine + invited / all" and shows owners and ticket references.
 - **Tickets:** pick, link or create a ticket for a task; the ticket hears when work starts, the plan waits, the pull request opens and the task is done or cancelled. Merged tasks close their ticket per integration (GitHub/GitLab via `Closes #`, Linear and own systems by Argos; can be switched off). New ticket comments appear in the task; the assignee follows the task owner; people consent to automatic tasks in their profile.
@@ -26,16 +33,36 @@ a **task**. See [Workspaces](docs/WORKSPACES.md).
 - **Automatic tasks:** plan (off / automatic / wait for approval), implement, check the gates, fix failures and ship — started from the UI, the REST API, MCP or a matching issue of a connected tracker.
 - **Ship:** *Commit & PR* (or `/ship`) commits as the shipping person, pushes with the workspace's repo access and opens or updates the pull request; Claude drafts the commit message.
 - **REST API and MCP (breaking):** `/api/v1/workspaces` (read; create with `workspaces:write` on an admin's API client), `/api/v1/workspaces/{ws}/tasks`, `/api/v1/tasks/{task}/…` (message, plan decision, pause / resume, ship, ticket comments); tasks report kind, pull request checks / review / conflicts and auto-merge. Abilities `workspaces:read`, `workspaces:write`, `tasks:read`, `tasks:write`; MCP tools `workspace_*` and `task_*`.
-- **Realtime and operations:** Laravel Reverb joins the stack (`reverb` service, `ARGOS_REVERB_APP_SECRET`); the `argos_ws` network connects the manager with workspace containers; idle stop and an orphan sweep for containers.
+- **Realtime and operations:** Laravel Reverb joins the stack (`reverb` service, `ARGOS_REVERB_APP_SECRET`); the `argos_workspaces` network connects the manager with workspace containers; idle stop and an orphan sweep for containers.
 - **Removed (breaking):** the phase worker and its task UI, the Codex agent, demo access modes (previews are members-only), the media library.
 
+Fixed since the last pre-release:
+
+- The production image ships the MCP server (`/mcp` answered 404), and the PHP images support WebP.
+- A repository token the provider rejects ends the preparation with a readable error instead of restarting forever; expired ticket tokens are marked and reported to the administrators.
+- GitLab: the merge request is retried until the pushed branch is known, the ticket search finds open issues, and draft merge requests are really drafts.
+- Auto-merge is only offered when the repository access may merge into the base branch; checks the token cannot read are shown as such.
+- The sidebar counts unpushed commits before the first push, and a crashed task setup runs once more.
+
 ### Upgrade notes
+
+Tasks from an earlier pre-release get their own clone and container on their
+next start. CPU and memory limits now apply to each container, so several active
+tasks can together use a multiple of them.
 
 Start from an empty database (the migration drops projects, threads and the old
 workspaces). Take the new `docker-compose.yml` with the release — the installer's
 update mode does — since it adds the `argos-fpm` volume (PHP-FPM now listens on a
 unix socket only) and points uploads and logs at the `argos-data` volume
 (`/data/files`, `/data/logs`). The app image runs **PHP 8.5**.
+
+The compose file also adds the `egress` service, the `argos-egress` volume and
+the internal networks `argos_workspaces` and `argos_previews`; they replace
+`argos_ws` and `argos_edge`, which can be removed. Containers now reach only
+hosts on the allowlist: name what your projects need beyond it in the workspace
+settings or `ARGOS_EGRESS_ALLOW`, or set `ARGOS_EGRESS=open`. Running workspaces
+are stopped by the update and start on the new network when opened; previews
+have to be started again.
 
 New environment variables:
 
@@ -49,7 +76,8 @@ New environment variables:
 | `ARGOS_ACCESS_LINK_HOURS` | no | `72` | Validity of access links (set/reset a password without mail). |
 | `LOG_LEVEL` | no | `info` | Log level of app, queue, scheduler and Reverb (was `debug`). |
 | `ARGOS_WORKSPACE_PIDS_LIMIT`, `ARGOS_WORKSPACE_SIDECAR_MEMORY` | no | `4096`, `1g` | Process limit of a workspace container, memory of its MySQL/Redis sidecars. |
-| `ARGOS_WORKSPACE_COLLABORATION`, `ARGOS_WORKSPACE_MAX_ACTIVE`, `ARGOS_WORKSPACE_IDLE_MINUTES`, `ARGOS_WORKSPACE_CPUS`, `ARGOS_WORKSPACE_MEMORY`, `ARGOS_WORKSPACE_EDITOR_COOKIE_HOURS`, `ARGOS_WORKSPACE_PR_SYNC_MINUTES`, `ARGOS_WORKSPACE_UPLOAD_MAX_MB`, `ARGOS_OPENVSCODE_VERSION` | no | see [Configuration](docs/CONFIGURATION.md) | Workspace limits and timings. |
+| `ARGOS_WORKSPACE_COLLABORATION`, `ARGOS_WORKSPACE_MAX_ACTIVE`, `ARGOS_WORKSPACE_IDLE_MINUTES`, `ARGOS_TASK_IDLE_MINUTES`, `ARGOS_WORKSPACE_CPUS`, `ARGOS_WORKSPACE_MEMORY`, `ARGOS_WORKSPACE_EDITOR_COOKIE_HOURS`, `ARGOS_WORKSPACE_PR_SYNC_MINUTES`, `ARGOS_WORKSPACE_UPLOAD_MAX_MB`, `ARGOS_OPENVSCODE_VERSION` | no | see [Configuration](docs/CONFIGURATION.md) | Workspace limits and timings. |
+| `ARGOS_EGRESS`, `ARGOS_EGRESS_ALLOW` | no | `allowlist`, *(empty)* | What containers may reach outside. |
 | `ARGOS_AUTO_PLAN`, `ARGOS_AUTO_SHIP`, `ARGOS_AUTO_MAX_FIX_ROUNDS`, `ARGOS_AUTO_MAX_TURNS`, `ARGOS_AUTO_MAX_COST_USD`, `ARGOS_AUTO_MAX_MINUTES` | no | see [Configuration](docs/CONFIGURATION.md) | Defaults for automatic tasks. |
 
 No longer read: `ARGOS_MEM_LIMIT`, `ARGOS_CPU_LIMIT` (now `ARGOS_WORKSPACE_MEMORY` / `ARGOS_WORKSPACE_CPUS`), `ARGOS_PREVIEW_BASIC_PASSWORD`, `ARGOS_CONCEPT_MAX_TURNS_DEFAULT`, `ARGOS_MAX_TURNS_DEFAULT`, `MEDIA_DISK`, `SEED_CODEX_AUTH_JSON_B64` — remove them from `.env`.

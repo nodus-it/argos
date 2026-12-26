@@ -41,6 +41,7 @@ class TaskResource extends JsonResource
             'auto_merge' => (bool) $this->auto_merge,
             'gates' => ($gates = app(WorkspaceGateService::class)->latest($this->resource)) === null ? null : ['status' => $gates->status->value, 'results' => $gates->gates],
             'ticket' => $this->external_ref === null ? null : ['key' => $this->external_ref['key'] ?? null, 'number' => $this->external_ref['number'], 'title' => $this->external_ref['title'], 'url' => $this->external_ref['url']],
+            'shared_config' => $this->configRepository === null ? null : ['name' => $this->configRepository->name, 'commit' => $this->config_commit],
             'model' => $this->model,
             'permission_mode' => $this->permission_mode->value,
             'cost_usd' => (float) $this->cost_usd,

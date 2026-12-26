@@ -40,6 +40,7 @@ RUN set -eux; \
         libpng-dev \
         libfreetype6-dev \
         libjpeg-dev \
+        libwebp-dev \
         libonig-dev \
         libxml2-dev \
         libsqlite3-dev \
@@ -66,7 +67,7 @@ RUN set -eux; \
 # pdo_pgsql — Postgres-backed projects (needs libpq-dev, installed above).
 RUN set -eux; \
     docker-php-ext-configure intl; \
-    docker-php-ext-configure gd --with-freetype --with-jpeg; \
+    docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
     docker-php-ext-install -j"$(nproc)" \
         intl \
         pdo_mysql \

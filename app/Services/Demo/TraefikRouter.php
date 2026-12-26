@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Demo;
 
+use App\Models\Task;
 use RuntimeException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -85,7 +86,17 @@ class TraefikRouter
      */
     public function writeCodeRoute(string $workspaceSlug, string $editorToken, int $port = 3000): string
     {
-        $key = self::codeKey($workspaceSlug);
+        return $this->writeEditorRoute(self::codeKey($workspaceSlug), 'argos-ws-'.$workspaceSlug, $editorToken, $port);
+    }
+
+    /** The same for a task's own container: `code-<task id>.<base>`. */
+    public function writeTaskCodeRoute(Task $task, int $port = 3000): string
+    {
+        return $this->writeEditorRoute(self::taskCodeKey($task->id), $task->containerName(), $task->editorToken(), $port);
+    }
+
+    private function writeEditorRoute(string $key, string $container, string $editorToken, int $port): string
+    {
         $host = $key.'.'.config('argos.preview.base_domain', '127.0.0.1.nip.io');
 
         $this->writeRouteFile($key, [
@@ -96,7 +107,7 @@ class TraefikRouter
                 'middlewares' => [$key.'-auth', $key.'-token'],
             ]],
             'services' => [$key => [
-                'loadBalancer' => ['servers' => [['url' => 'http://argos-ws-'.$workspaceSlug.':'.$port]]],
+                'loadBalancer' => ['servers' => [['url' => 'http://'.$container.':'.$port]]],
             ]],
             'middlewares' => [
                 $key.'-auth' => $this->gateMiddleware(),
@@ -116,6 +127,12 @@ class TraefikRouter
     public static function codeKey(string $workspaceSlug): string
     {
         return 'code-'.$workspaceSlug;
+    }
+
+    /** Route/host key of a task's editor. */
+    public static function taskCodeKey(string $taskId): string
+    {
+        return 'code-'.strtolower($taskId);
     }
 
     /**

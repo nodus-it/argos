@@ -4,8 +4,7 @@ A **workspace** is one project in Argos: one repository with everything it
 needs to run — default branch, branch pattern, stack, backing services
 (MySQL / Redis), environment secrets, Composer registries, live preview,
 limits, automation defaults, issue-tracker integrations, API tokens and
-members. It runs in **one container** that holds the repository, the editor
-and the Claude sessions of all its [tasks](TASKS.md).
+members. Each of its [tasks](TASKS.md) runs in a container of its own.
 
 Every conversation with Claude in a workspace is a **task** with its own
 owner, branch, working copy, database, preview and pull request — see
@@ -188,16 +187,21 @@ than about 1100px the sidebar becomes a drawer.
 
 ## The container
 
-Each workspace runs in one container with:
+A running workspace consists of:
 
-- the **main clone** at `/workspace/repo` (detached on the default branch,
-  only a base — nobody works in it),
-- one **git worktree per task** at `/workspace/tasks/<slug>`,
+- the **workspace container** with the **main clone** at `/workspace/repo`
+  (detached on the default branch, only a base — nobody works in it),
+- one **container per active task** with the task's own clone at
+  `/workspace/tasks/<slug>`, its Claude session, OpenVSCode Server and the
+  workspace daemon,
 - shared Composer and npm caches,
 - the **backing services** enabled in the settings as sidecars on a private
   network: one MySQL database **per task** (`task_<slug>`) and one Redis key
-  prefix per task (`<slug>_`),
-- OpenVSCode Server and the workspace daemon.
+  prefix per task (`<slug>_`).
+
+The states below are the workspace's. A task's container starts by itself when
+something needs the task and is removed after `ARGOS_TASK_IDLE_MINUTES` without
+use; files, database and conversation stay.
 
 | State | Meaning |
 |---|---|
@@ -220,9 +224,9 @@ Each workspace runs in one container with:
 - **Limits per workspace** (Settings → Resources): *Parallel sessions*
   (default 3) — how many tasks talk to Claude at once; further messages wait in
   the [session queue](TASKS.md#session-queue). *Parallel previews* (default 3)
-  — starting one more stops the oldest. CPU and memory apply from the next
-  container start (empty: `ARGOS_WORKSPACE_CPUS` / `ARGOS_WORKSPACE_MEMORY`).
-- **Restarts:** sessions live in the container. When it (or its daemon)
+  — starting one more stops the oldest. CPU and memory apply **to each
+  container** from its next start (empty: `ARGOS_WORKSPACE_CPUS` / `ARGOS_WORKSPACE_MEMORY`).
+- **Restarts:** a session lives in its task's container. When it (or its daemon)
   restarts, Argos closes the sessions within about a minute: a running turn
   ends with a notice, open decisions lapse, and messages Claude had not read
   yet are marked *Not delivered* with **Send again**.
@@ -241,7 +245,7 @@ pushed are lost.
 
 ## Security
 
-- The workspace daemon is reachable only on the internal `argos_ws` network and
+- The workspace daemon is reachable only on the internal `argos_workspaces` network and
   only with the workspace's own token. The database and Redis of Argos are not
   on that network.
 - The Claude token of a task's owner is sent per session and kept in memory;
@@ -250,11 +254,17 @@ pushed are lost.
   machine you run Claude Code on.
 - The repository token reaches git through a credential helper and is never
   written to the repository. Claude is told not to push, but it technically can.
-- **Tasks are not isolated from each other.** Claude's file tools work freely
-  only inside the task's worktree (and `/tmp`); outside it they ask for
-  approval, and in automatic tasks they are refused. Shell commands are not
-  checked. All tasks share one container, so a workspace is a space of trust,
-  not a security boundary.
+- **Tasks are isolated from each other's files.** A task's container sees only
+  its own clone and conversation, plus the main clone read-only. Shared are the
+  MySQL and Redis servers, the workspace's secrets, the package caches and the
+  repository access — treat a workspace as a space of trust.
+- Claude's file tools work freely only inside the task's folder (and `/tmp`);
+  outside it they ask for approval, and in automatic tasks they are refused.
+  Shell commands are not checked.
+- Containers reach the internet only through a proxy with an allowlist; your
+  internal network and the Docker host are closed. See
+  [Network access](CONFIGURATION.md#network-access). An allowed host is still a
+  way out for data (a public Git platform, for example).
 - The editor is effectively a shell into the container: only admins and
   members get in (also checked on every request through a short-lived ticket
   traded for a cookie on the editor host); viewers read tasks and open

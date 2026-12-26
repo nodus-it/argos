@@ -9,6 +9,7 @@ use App\Integrations\GitLab\Requests\CancelMergeWhenPipelineSucceeds;
 use App\Integrations\GitLab\Requests\CommentOnMergeRequest;
 use App\Integrations\GitLab\Requests\CreateMergeRequest;
 use App\Integrations\GitLab\Requests\FindOpenMergeRequest;
+use App\Integrations\GitLab\Requests\GetBranch;
 use App\Integrations\GitLab\Requests\GetJobTrace;
 use App\Integrations\GitLab\Requests\GetMergeRequest;
 use App\Integrations\GitLab\Requests\GetMergeRequestApprovals;
@@ -24,7 +25,9 @@ use App\Services\GitProvider\Concerns\BuildsSelectOptions;
 use App\Services\GitProvider\Concerns\SummarizesPullRequests;
 use App\Services\GitProvider\Contracts\GitProviderContract;
 use App\Support\RepoUrlBuilder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 
 class GitLabGitService implements GitProviderContract
@@ -36,6 +39,17 @@ class GitLabGitService implements GitProviderContract
 
     /** Title prefixes GitLab treats as the draft marker. */
     private const string DRAFT_PREFIX = '/^\s*(\[draft\]|\(draft\)|draft:|draft\s+-|\[wip\]|wip:)\s*/i';
+
+    /** Waits between attempts to open a merge request for a branch GitLab does not know yet. */
+    private const array BRANCH_RETRY_SECONDS = [1, 2, 3, 4];
+
+    /** Project access levels: Developer and Maintainer. */
+    private const int DEVELOPER = 30;
+
+    private const int MAINTAINER = 40;
+
+    /** Waits for the pipeline of a merge request that was opened a moment ago. */
+    private const array PIPELINE_RETRY_SECONDS = [2, 3, 5];
 
     private readonly GitLabConnector $connector;
 
@@ -125,10 +139,26 @@ class GitLabGitService implements GitProviderContract
         string $baseBranch,
         array $options = [],
     ): array {
-        return $this->connector
-            ->send(new CreateMergeRequest($owner, $repo, $title, $body, $headBranch, $baseBranch, $options))
-            ->throw()
-            ->json();
+        // The API ignores a `draft` attribute: the title prefix is the marker.
+        if (($options['draft'] ?? false) === true && preg_match(self::DRAFT_PREFIX, $title) !== 1) {
+            $title = 'Draft: '.$title;
+        }
+        unset($options['draft']);
+
+        $request = new CreateMergeRequest($owner, $repo, $title, $body, $headBranch, $baseBranch, $options);
+        $response = $this->connector->send($request);
+
+        // GitLab processes a push in the background: for a few seconds the
+        // API does not know the branch that was just pushed.
+        foreach (self::BRANCH_RETRY_SECONDS as $seconds) {
+            if ($response->successful() || preg_match('/source[ _]branch.*does not exist/i', $response->body()) !== 1) {
+                break;
+            }
+            Sleep::for($seconds)->seconds();
+            $response = $this->connector->send($request);
+        }
+
+        return $response->throw()->json();
     }
 
     public function commentOnPullRequest(
@@ -227,9 +257,29 @@ class GitLabGitService implements GitProviderContract
         }
     }
 
+    public function canAutoMerge(string $owner, string $repo, string $baseBranch): bool
+    {
+        $permissions = $this->connector->send(new GetProject($owner, $repo))->throw()->json('permissions');
+        $level = max((int) ($permissions['project_access']['access_level'] ?? 0), (int) ($permissions['group_access']['access_level'] ?? 0));
+        if ($level < self::DEVELOPER || $level >= self::MAINTAINER) {
+            return $level >= self::MAINTAINER;
+        }
+        $branch = $this->connector->send(new GetBranch($owner, $repo, $baseBranch))->throw()->json();
+
+        return ($branch['protected'] ?? true) === false || ($branch['developers_can_merge'] ?? false) === true;
+    }
+
     public function enableAutoMerge(string $owner, string $repo, int|string $number): bool
     {
         $mr = $this->getPullRequest($owner, $repo, $number);
+        foreach (self::PIPELINE_RETRY_SECONDS as $seconds) {
+            $isNew = isset($mr['created_at']) && Carbon::parse((string) $mr['created_at'])->gt(now()->subMinute());
+            if (! $isNew || is_array($mr['head_pipeline'] ?? null) || $this->mergeRequestState($mr) !== 'open') {
+                break;
+            }
+            Sleep::for($seconds)->seconds();
+            $mr = $this->getPullRequest($owner, $repo, $number);
+        }
 
         if (($mr['merge_when_pipeline_succeeds'] ?? false) === true) {
             return true;

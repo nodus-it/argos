@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Integrations\WorkspaceDaemon\DaemonTransportException;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Demo\TraefikRouter;
+use App\Services\Workspace\TaskContainers;
 use App\Services\Workspace\WorkspaceAccessTokens;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,8 +31,15 @@ class WorkspaceOpenController extends Controller
 
         $task = $request->filled('task') ? Task::query()->where('workspace_id', $workspace->id)->find((string) $request->query('task')) : null;
         if ($target === 'code') {
-            // The editor opens the task's own folder (or the main clone).
-            $host = TraefikRouter::codeKey($workspace->slug);
+            // The editor opens the task's own folder in its container (or the main clone).
+            if ($task !== null) {
+                try {
+                    app(TaskContainers::class)->ensure($task);
+                } catch (DaemonTransportException $e) {
+                    abort(503, $e->getMessage());
+                }
+            }
+            $host = $task !== null ? TraefikRouter::taskCodeKey($task->id) : TraefikRouter::codeKey($workspace->slug);
             $folder = $task !== null ? '/workspace/tasks/'.$task->slug : '/workspace/repo';
             $url = $router->urlForSlug($host).'/?folder='.rawurlencode($folder).'&';
         } else {

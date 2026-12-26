@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Workspace;
 
+use App\Integrations\WorkspaceDaemon\DaemonTransportException;
 use App\Integrations\WorkspaceDaemon\Requests\GetHealth;
+use App\Models\Task;
 use App\Models\Workspace;
 use App\Services\Worker\WorkerSidecarManager;
 use App\Services\Worker\WorkerSidecars;
+use App\Services\Workspace\TaskContainers;
 use App\Services\Workspace\WorkspaceContainerManager;
 use App\Services\Workspace\WorkspaceDaemonClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -95,10 +98,14 @@ class WorkspaceDockerTest extends TestCase
         $env = $this->envOf($cmd);
 
         $this->assertStringContainsString('--name argos-ws-login', $joined);
-        $this->assertStringContainsString('--network argos_ws', $joined);
+        $this->assertStringContainsString('--network argos_workspaces', $joined);
+        $this->assertSame('http://egress:3128', $env['HTTPS_PROXY']);
+        $this->assertSame('localhost,127.0.0.1,::1,nginx', $env['NO_PROXY']);
         $this->assertStringContainsString('--label argos.workspace=login', $joined);
         $this->assertStringContainsString('--cpus 3 --memory 6g', $joined);
-        $this->assertStringContainsString('-v ws_login:/workspace', $joined);
+        // Everything but the task folders.
+        $this->assertStringContainsString('source=ws_login,target=/workspace/repo,volume-subpath=repo ', $joined);
+        $this->assertStringNotContainsString('tasks', $joined);
         $this->assertStringContainsString('-v ws_login_agents:/home/agent/.claude-agents', $joined);
         // Hardened, and package caches of its own — never shared with other workspaces.
         $this->assertStringContainsString('--cap-drop ALL --security-opt no-new-privileges --pids-limit 4096', $joined);
@@ -110,6 +117,70 @@ class WorkspaceDockerTest extends TestCase
         $this->assertSame('db', $env['DB_HOST']);
         $this->assertArrayNotHasKey('CLAUDE_CODE_OAUTH_TOKEN', $env);
         $this->assertSame('argos-workspace:x', end($cmd));
+    }
+
+    public function test_a_task_container_sees_its_own_folder_and_the_main_clone_read_only(): void
+    {
+        config(['argos.workspaces.internal_url' => 'http://nginx']);
+        $task = Task::factory()->create(['workspace_id' => $this->workspace()->id, 'slug' => 'fix-login', 'last_seq' => 7]);
+
+        $cmd = app(WorkspaceContainerManager::class)->taskRunCommand($task, 'argos-workspace:x', new WorkerSidecars('ws_login_svc', ['DB_HOST' => 'db']));
+        $mounts = array_values(array_filter($cmd, fn (string $arg): bool => str_starts_with($arg, 'type=volume')));
+        $env = $this->envOf($cmd);
+
+        $this->assertSame([
+            'type=volume,source=ws_login_cache,target=/home/agent/.composer/cache,volume-subpath=composer',
+            'type=volume,source=ws_login_cache,target=/home/agent/.npm,volume-subpath=npm',
+            'type=volume,source=ws_login,target=/workspace/repo,volume-subpath=repo,readonly',
+            'type=volume,source=ws_login,target=/workspace/.argos/baselines,volume-subpath=.argos/baselines,readonly',
+            'type=volume,source=ws_login,target=/workspace/.argos/outbox/fix-login,volume-subpath=.argos/outbox/fix-login',
+            'type=volume,source=ws_login,target=/workspace/.cache,volume-subpath=.cache',
+            'type=volume,source=ws_login,target=/workspace/tasks/fix-login,volume-subpath=tasks/fix-login',
+            'type=volume,source=ws_login_agents,target=/home/agent/.claude-agents,volume-subpath=tasks/'.$task->id,
+        ], $mounts);
+        $this->assertNotContains('-v', $cmd);
+        $this->assertContains('argos.task='.$task->id, $cmd);
+        $this->assertStringContainsString('--cap-drop ALL --security-opt no-new-privileges', implode(' ', $cmd));
+        // A token of its own: the workspace's never reaches a task.
+        $this->assertSame($task->daemonToken(), $env['ARGOS_DAEMON_TOKEN']);
+        $this->assertStringNotContainsString('daemon-secret', implode(' ', $cmd));
+        $this->assertSame("http://nginx/internal/workspaces/{$task->workspace_id}/tasks/{$task->id}/events", $env['ARGOS_EVENTS_URL']);
+        $this->assertSame(['fix-login', '7', 'db'], [$env['ARGOS_TASK_SLUG'], $env['ARGOS_TASK_SEQ'], $env['DB_HOST']]);
+    }
+
+    public function test_a_resting_task_container_starts_on_demand_and_only_once(): void
+    {
+        config(['argos.preview.traefik_dir' => sys_get_temp_dir().'/argos-traefik-'.uniqid()]);
+        $task = Task::factory()->create(['workspace_id' => $this->workspace()->id]);
+        $docker = $this->mock(WorkspaceContainerManager::class);
+        $docker->shouldReceive('isTaskRunning')->once()->andReturn(false);
+        $docker->shouldReceive('prepareTaskFolders')->once();
+        $docker->shouldReceive('imageOf')->andReturn('argos-workspace:x');
+        $docker->shouldReceive('runTask')->once()->withArgs(fn (Task $t, string $image): bool => $image === 'argos-workspace:x');
+        $docker->shouldReceive('waitForTask')->once()->andReturn([]);
+        $docker->shouldReceive('removeTask')->once();
+        $containers = app()->build(TaskContainers::class);
+
+        $containers->ensure($task);
+        $containers->ensure($task);
+
+        $route = config('argos.preview.traefik_dir').'/code-'.$task->id.'.yml';
+        $this->assertStringContainsString('http://argos-task-'.$task->id.':3000', (string) file_get_contents($route));
+        $this->assertNotNull($task->fresh()->container_used_at);
+
+        $containers->stop($task);
+        $this->assertFileDoesNotExist($route);
+        $this->assertNull($task->fresh()->container_used_at);
+        rmdir(config('argos.preview.traefik_dir'));
+    }
+
+    public function test_a_task_container_does_not_start_in_a_stopped_workspace(): void
+    {
+        $task = Task::factory()->create(['workspace_id' => Workspace::factory()->stopped()->create()->id]);
+        $this->mock(WorkspaceContainerManager::class)->shouldNotReceive('runTask');
+
+        $this->expectException(DaemonTransportException::class);
+        app()->build(TaskContainers::class)->ensure($task);
     }
 
     public function test_workspace_resource_limits_override_the_installation_default(): void
@@ -187,7 +258,7 @@ class WorkspaceDockerTest extends TestCase
         $this->assertStringContainsString('--label argos.workspace=login', $joined);
         $this->assertSame('ws_login_svc', $sidecars->network);
         $this->assertSame('db', $sidecars->env['DB_HOST']);
-        $this->assertTrue(collect($manager->commands)->contains(fn (array $c): bool => array_slice($c, 0, 3) === ['docker', 'network', 'create']));
+        $this->assertTrue(collect($manager->commands)->contains(fn (array $c): bool => array_slice($c, 0, 4) === ['docker', 'network', 'create', '--internal']));
     }
 
     public function test_purge_removes_sidecar_data_and_network_by_slug(): void

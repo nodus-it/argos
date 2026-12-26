@@ -64,6 +64,18 @@ class WorkspaceGateTest extends TestCase
         $this->gate(headers: ['Accept' => 'application/json'], cookies: ['argos_ws_login' => $stranger])->assertUnauthorized();
     }
 
+    public function test_the_editor_of_a_task_needs_the_membership_and_keeps_its_container_in_use(): void
+    {
+        $host = 'code-'.$this->task->id.'.argos.test';
+        $cookie = $this->tokens()->cookie($this->workspace, $this->member);
+
+        $this->gate($host, cookies: ['argos_ws_login' => $cookie])->assertNoContent();
+        $this->assertNotNull($this->task->fresh()->container_used_at);
+
+        $stranger = $this->tokens()->cookie($this->workspace, User::factory()->create());
+        $this->gate($host, ['Accept' => 'application/json'], ['argos_ws_login' => $stranger])->assertUnauthorized();
+    }
+
     public function test_the_gate_never_starts_a_session(): void
     {
         $response = $this->gate(headers: ['Accept' => 'application/json']);
@@ -162,10 +174,10 @@ class WorkspaceGateTest extends TestCase
             ->get(route('workspaces.open', ['workspace' => $this->workspace, 'target' => 'code']))
             ->assertRedirectContains('https://code-login.argos.test/?folder=%2Fworkspace%2Frepo&argos_ticket=');
 
-        // With a task the editor opens that task's worktree; a foreign task falls back to the main clone.
+        // With a task the editor opens in that task's own container; a foreign task falls back to the main clone.
         $this->actingAs($this->member)
             ->get(route('workspaces.open', ['workspace' => $this->workspace, 'target' => 'code', 'task' => $this->task->id]))
-            ->assertRedirectContains('https://code-login.argos.test/?folder=%2Fworkspace%2Ftasks%2Ffeature&argos_ticket=');
+            ->assertRedirectContains('https://code-'.$this->task->id.'.argos.test/?folder=%2Fworkspace%2Ftasks%2Ffeature&argos_ticket=');
         $this->actingAs($this->member)
             ->get(route('workspaces.open', ['workspace' => $this->workspace, 'target' => 'code', 'task' => Task::factory()->create()->id]))
             ->assertRedirectContains('?folder=%2Fworkspace%2Frepo&argos_ticket=');

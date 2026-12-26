@@ -9,6 +9,7 @@ use App\Enums\TaskProviderSyncStatus;
 use App\Models\Task;
 use App\Models\TaskProviderBinding;
 use App\Models\Workspace;
+use App\Services\Credentials\ProviderCredentialService;
 use App\Services\IssueTracker\Concerns\ParsesExternalProjectRef;
 use App\Services\IssueTracker\DTO\ExternalIssue;
 use App\Services\IssueTracker\IssueTrackerRegistry;
@@ -31,6 +32,9 @@ class WorkspaceIssueService
     private const LIST_CACHE_SECONDS = 60;
 
     private const BODY_LIMIT = 20_000;
+
+    /** Why the last search() came back empty although it should not: the tracker's error. */
+    public ?string $searchError = null;
 
     public function __construct(
         private readonly IssueTrackerRegistry $registry,
@@ -58,6 +62,7 @@ class WorkspaceIssueService
      */
     public function search(Workspace $workspace, string $query, int $limit = 30): array
     {
+        $this->searchError = null;
         $binding = $this->bindingFor($workspace);
         if ($binding === null) {
             return [];
@@ -73,7 +78,9 @@ class WorkspaceIssueService
                 );
             });
         } catch (Throwable $e) {
+            app(ProviderCredentialService::class)->noteFailure($binding, $e);
             Log::channel('argos')->info('Workspace issue search failed', ['binding' => $binding->id, 'error' => $e->getMessage()]);
+            $this->searchError = Str::limit($e->getMessage(), 200);
 
             return [];
         }
@@ -106,6 +113,7 @@ class WorkspaceIssueService
         try {
             $issue = ExternalIssue::fromProvider($this->registry->make($binding->kind, $binding)->getIssue($owner, $project, $number), $binding->kind);
         } catch (Throwable $e) {
+            app(ProviderCredentialService::class)->noteFailure($binding, $e);
             throw WorkspaceException::translated('workspaces.issue.load_failed', ['message' => $e->getMessage()]);
         }
 
@@ -138,6 +146,7 @@ class WorkspaceIssueService
         try {
             $issue = ExternalIssue::fromProvider($this->registry->make($binding->kind, $binding)->createIssue($owner, $project, $title, $body), $binding->kind);
         } catch (Throwable $e) {
+            app(ProviderCredentialService::class)->noteFailure($binding, $e);
             throw WorkspaceException::translated('workspaces.issue.create_failed', ['message' => $e->getMessage()]);
         }
 
@@ -241,6 +250,7 @@ class WorkspaceIssueService
 
             return $tracker->commentId($tracker->createComment((string) ($issue['owner'] ?? ''), (string) ($issue['project'] ?? ''), $issue['number'], $body));
         } catch (Throwable $e) {
+            app(ProviderCredentialService::class)->noteFailure($binding, $e);
             Log::channel('argos')->warning('Task issue comment failed', ['task' => $task->id, 'error' => $e->getMessage()]);
 
             return null;

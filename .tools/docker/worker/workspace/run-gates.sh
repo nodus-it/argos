@@ -2,7 +2,8 @@
 # run-gates.sh — run the worker's quality gates inside a workspace container.
 #
 # Called by the workspace daemon; reuses worker/lib/quality.sh unchanged so
-# every workspace judges code the same way.
+# every workspace judges code the same way, and adds the checkout's own gates
+# (worker/lib/project_gates.sh).
 #
 # Usage:
 #   run-gates.sh [--dir <path>] --run <run-id> [--only <gate>] gates JSON on stdout (one gate: the others skip)
@@ -23,6 +24,8 @@ lib_dir="${ARGOS_AGENT_LIB_DIR:-/usr/local/share/agent/lib}"
 source "${lib_dir}/logging.sh"
 # shellcheck source=../../../../worker/lib/quality.sh
 source "${lib_dir}/quality.sh"
+# shellcheck source=../../../../worker/lib/project_gates.sh
+source "${lib_dir}/project_gates.sh"
 
 # gates_prepare: create the log directory and keep it out of git. Worktrees
 # share the main clone's info/exclude (git's common dir).
@@ -58,11 +61,17 @@ gates_safe_id() {
     printf '%s' "$id"
 }
 
-# gates_safe_gate: only the gates quality.sh knows.
+# gates_safe_gate: only the gates quality.sh knows and those of the checkout.
 gates_safe_gate() {
     case "${1:-}" in
         artisan|pint|pest|phpunit|phpstan|migrations|debug_code|test_presence) printf '%s' "$1" ;;
-        *) echo "run-gates: unknown gate" >&2; exit 2 ;;
+        *)
+            if [[ ! "${1:-}" =~ ^[a-z_]{1,32}$ ]] || ! grep -qxF -- "$1" < <(project_gates_names); then
+                echo "run-gates: unknown gate" >&2
+                exit 2
+            fi
+            printf '%s' "$1"
+            ;;
     esac
 }
 
@@ -86,7 +95,9 @@ case "$mode" in
             export QUALITY_ONLY
         fi
         gates_prepare
-        quality_gates_run "$run_id"
+        gates="$(quality_gates_run "$run_id")"
+        own="$(project_gates_run "$run_id")"
+        jq -cn --argjson gates "$gates" --argjson own "$own" '$gates + $own'
         ;;
     --baseline)
         gates_prepare

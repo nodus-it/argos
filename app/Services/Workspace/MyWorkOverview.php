@@ -45,7 +45,7 @@ class MyWorkOverview
             // A pending approval makes a task wait even while the session runs.
             $state = $waitingIds->has($task->id) ? TaskState::Waiting : $task->state();
             $group = match ($state) {
-                TaskState::Waiting => self::WAITING,
+                TaskState::Waiting, TaskState::Failed => self::WAITING,
                 TaskState::Running, TaskState::Preparing => self::RUNNING,
                 TaskState::PrOpen => self::PR_OPEN,
                 default => self::READY,

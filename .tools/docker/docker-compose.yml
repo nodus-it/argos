@@ -11,6 +11,7 @@
 #   app       — Laravel app (PHP-FPM); runs migrations on boot, spawns worker
 #               containers via the docker socket, seeds Traefik + nginx config
 #   traefik   — single port-80 entry; file-provider routing (app + live demos)
+#   egress    — Squid proxy, the only way out for workspace containers
 #   nginx     — serves static assets + proxies to the app's FPM socket, behind Traefik
 #   queue     — Laravel Horizon (same image as app, ARGOS_ROLE=queue)
 #   scheduler — Laravel scheduler (`schedule:work`, ARGOS_ROLE=scheduler)
@@ -47,6 +48,10 @@ x-workspace-env: &workspace-env
   ARGOS_WORKSPACE_COLLABORATION:       "${ARGOS_WORKSPACE_COLLABORATION:-}"
   ARGOS_WORKSPACE_MAX_ACTIVE:          "${ARGOS_WORKSPACE_MAX_ACTIVE:-}"
   ARGOS_WORKSPACE_IDLE_MINUTES:        "${ARGOS_WORKSPACE_IDLE_MINUTES:-}"
+  ARGOS_WORKSPACE_NETWORK:             "${ARGOS_WORKSPACE_NETWORK:-}"
+  ARGOS_EGRESS:                        "${ARGOS_EGRESS:-}"
+  ARGOS_EGRESS_ALLOW:                  "${ARGOS_EGRESS_ALLOW:-}"
+  ARGOS_TASK_IDLE_MINUTES:             "${ARGOS_TASK_IDLE_MINUTES:-}"
   ARGOS_WORKSPACE_CPUS:                "${ARGOS_WORKSPACE_CPUS:-}"
   ARGOS_WORKSPACE_MEMORY:              "${ARGOS_WORKSPACE_MEMORY:-}"
   ARGOS_WORKSPACE_PIDS_LIMIT:          "${ARGOS_WORKSPACE_PIDS_LIMIT:-}"
@@ -147,6 +152,8 @@ services:
       # Traefik dynamic-config dir (file provider). The app seeds the static
       # Argos route here on boot; the manager writes one file per live demo.
       - argos-traefik:/data/traefik
+      # Allowlist of the egress proxy (written by EgressPolicy).
+      - argos-egress:/data/egress
       # Shared with nginx — the entrypoint syncs /app/public + the baked
       # nginx.conf into these on every boot so nginx serves assets and site
       # config without bind-mounts in the host install dir.
@@ -244,6 +251,48 @@ services:
       - argos-nginx-config:/etc/nginx/conf.d:ro
       - argos-fpm:/run/argos-fpm
 
+  # The only door to the internet for workspace, task and preview containers:
+  # their networks are internal. Lets through what the allowlist names (see
+  # docs/CONFIGURATION.md); the app writes the config into the shared volume,
+  # and the loop below reloads Squid when it changed.
+  egress:
+    image: ubuntu/squid:6.6-24.04_beta
+    restart: unless-stopped
+    # Not root, which also lets Squid log to the container's stdout.
+    user: proxy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      - argos_egress
+      - argos_edge
+      - argos_ws
+    volumes:
+      - argos-egress:/etc/argos-egress:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        conf=/etc/argos-egress/squid.conf
+        until [ -s "$$conf" ]; do sleep 1; done
+        seen="$$(cksum < "$$conf")"
+        squid -N -f "$$conf" -d 1 &
+        pid=$$!
+        trap 'kill -TERM "$$pid"; wait "$$pid"; exit 0' TERM INT
+        while kill -0 "$$pid" 2>/dev/null; do
+          sleep 2 & wait $$!
+          now="$$(cksum < "$$conf")"
+          if [ "$$now" != "$$seen" ]; then
+            seen="$$now"
+            squid -k parse -f "$$conf" >/dev/null 2>&1 && kill -HUP "$$pid"
+          fi
+        done
+        exit 1
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/3128'"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+
   queue:
     networks:
       - default
@@ -263,6 +312,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - argos-data:/data
       - argos-traefik:/data/traefik
+      # Allowlist of the egress proxy (written by EgressPolicy).
+      - argos-egress:/data/egress
     environment:
       <<: [*preview-env, *realtime-env, *workspace-env]
       ARGOS_ROLE:                        "queue"
@@ -363,16 +414,25 @@ services:
     command: ["php", "/app/artisan", "schedule:work"]
 
 networks:
-  # Shared edge network: Traefik + nginx + the manager-started demo containers.
+  # Preview network: Traefik + nginx + the manager-started demo containers.
   # Named explicitly so the per-demo compose override can join it as external.
+  # Internal like the next one: the way out is the egress proxy.
   argos_edge:
-    name: argos_edge
+    name: "${ARGOS_PREVIEW_NETWORK:-argos_previews}"
+    internal: true
+    # No address of the host in here either.
+    driver_opts: &no_host
+      com.docker.network.bridge.inhibit_ipv4: "true"
   # Workspace network: the manager (app/queue), nginx (daemon → manager
-  # events) and Traefik (code-<slug> editor routes) plus every workspace
-  # container. db and redis are deliberately NOT members — workspace
-  # containers run arbitrary agent code and must not reach them.
+  # events) and Traefik (editor routes) plus every workspace and task
+  # container. db and redis are deliberately NOT members — these containers
+  # run arbitrary agent code and must not reach them.
   argos_ws:
-    name: argos_ws
+    name: "${ARGOS_WORKSPACE_NETWORK:-argos_workspaces}"
+    internal: true
+    driver_opts: *no_host
+  # The egress proxy's own way out, apart from db, redis and the app.
+  argos_egress:
 
 volumes:
   argos-data:
@@ -381,6 +441,7 @@ volumes:
   # Traefik dynamic config (file provider): written rw by app/queue, mounted
   # ro by traefik. Holds the static Argos route + one file per live demo.
   argos-traefik:
+  argos-egress:
   # nginx-served assets + site config, populated by the app entrypoint.
   argos-public:
   argos-nginx-config:

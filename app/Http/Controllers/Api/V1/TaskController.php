@@ -16,6 +16,7 @@ use App\Services\Workspace\AutoTaskDriver;
 use App\Services\Workspace\TaskService;
 use App\Services\Workspace\TaskTicketService;
 use App\Services\Workspace\WorkspaceIssueService;
+use App\Services\Workspace\WorkspaceLocator;
 use App\Services\Workspace\WorkspaceShipService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -64,10 +65,25 @@ class TaskController extends Controller
                 'model' => $request->input('model'),
                 'issue' => $issue,
                 'auto_merge' => $request->boolean('auto_merge'),
+                'callback_url' => $request->input('callback_url'),
+                'config_repository' => $request->input('config_repository'),
             ], $request->settings(), TaskOrigin::Api);
 
             return (new TaskResource($task->load(['workspace', 'owner'])))->response()->setStatusCode(202);
         });
+    }
+
+    /** The same for callers that know the repository, not the workspace (`repo_url`). */
+    public function storeForRepository(StartAutoRunRequest $request, WorkspaceLocator $workspaces, AutoRunService $runs, WorkspaceIssueService $issues): JsonResponse
+    {
+        $actor = $this->actor($request);
+
+        return $this->domain(fn (): JsonResponse => $this->store(
+            $request,
+            $workspaces->byRepository($actor, (string) $request->input('repo_url'), $this->scopedWorkspaceId($request)),
+            $runs,
+            $issues,
+        ));
     }
 
     public function show(Request $request, Task $task): TaskResource

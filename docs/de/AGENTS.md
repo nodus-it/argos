@@ -28,9 +28,8 @@ einrichten — den Quellcode des Daemons musst du dafür nicht lesen.
 
 Ein **Agent** ist die Kombination aus einem Coding-Modell und dem
 Kommandozeilen-Tool, das es steuert. Die CLI wird ins Worker-Image installiert
-(die Basis jedes Workspace-Images); im laufenden Workspace hostet der
-Workspace-Daemon die Sessions des Agenten — eine pro Aufgabe, im Worktree der
-Aufgabe.
+(die Basis jedes Workspace-Images); im Container jeder Aufgabe hostet der
+Workspace-Daemon die Session des Agenten.
 
 | Agent | Kennung | CLI | Distribution |
 |---|---|---|---|

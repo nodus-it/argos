@@ -36,6 +36,8 @@ class WorkspaceProvisioner
         private readonly TaskService $tasks,
         private readonly TraefikRouter $router,
         private readonly TaskSessionReconciler $sessions,
+        private readonly TaskContainers $taskContainers,
+        private readonly EgressPolicy $egress,
     ) {}
 
     /**
@@ -47,19 +49,24 @@ class WorkspaceProvisioner
     public function boot(Workspace $workspace): void
     {
         try {
+            // First, so the proxy has it by the time the containers run.
+            $this->egress->sync();
             $resolved = $this->images->resolveForWorkspace($workspace, $workspace->setupRef());
             $image = $this->imageBuilder->ensure($resolved)['tag'];
 
+            // They hold the previous image and settings; each starts again when its task is used.
+            $this->taskContainers->stopAll($workspace);
+            $this->containers->remove($workspace);
             $this->containers->prepareVolumes($workspace);
             $sidecars = $this->sidecars->startForWorkspace($workspace);
             $this->containers->run($workspace, $image, $sidecars);
-            $health = $this->containers->waitForHealth($workspace);
+            $this->containers->waitForHealth($workspace);
             $this->router->writeCodeRoute($workspace->slug, $workspace->editorToken(), (int) config('argos.workspaces.editor_port', 3000));
 
             $creator = $workspace->creator;
             $this->daemon->for($workspace, 600)->initWorkspace([
                 'repo_url' => $workspace->repo_url,
-                // The main clone; tasks branch off it in their own worktrees.
+                // The main clone; every task clones it into its own folder.
                 'base_branch' => $workspace->default_branch,
                 'git_user_name' => $creator !== null ? $creator->name : 'Argos',
                 'git_user_email' => $creator !== null ? $creator->email : 'argos@localhost',
@@ -79,12 +86,14 @@ class WorkspaceProvisioner
 
         event(new WorkspaceStarted($workspace));
 
-        // A fresh container holds no session: whatever the database still
-        // calls open died with the old one.
-        $this->sessions->afterBoot($workspace, $health);
+        // No session survived the restart: whatever the database still calls
+        // open died with the task containers.
+        $this->sessions->afterBoot($workspace);
         // A drain while the workspace was down skipped every waiting task.
         DrainSessionQueueJob::dispatch($workspace->id);
 
+        // The workspace may have been the reason a preparation failed.
+        Task::query()->where('workspace_id', $workspace->id)->where('status', TaskStatus::Preparing->value)->update(['prepare_error' => null]);
         Task::query()->where('workspace_id', $workspace->id)->where('status', TaskStatus::Preparing->value)->pluck('id')
             ->each(fn (string $id) => PrepareTaskJob::dispatch($id));
     }
@@ -100,6 +109,7 @@ class WorkspaceProvisioner
                 ->each(fn (Task $task) => $this->tasks->close($task));
 
             app(WorkspacePreviewService::class)->stopAll($workspace->id);
+            $this->taskContainers->stopAll($workspace);
             $this->router->removeCodeRoute($workspace->slug);
             $this->containers->stop($workspace);
             $this->sidecars->stopWorkspaceContainers($workspace);
@@ -118,12 +128,13 @@ class WorkspaceProvisioner
         Log::channel('argos')->warning($logMessage, ['workspace' => $workspace->slug, 'error' => $e->getMessage()]);
 
         $message = $e instanceof DaemonTransportException && $e->errorCode !== null
-            ? __('workspaces.errors.init_failed', ['code' => $e->errorCode, 'message' => $e->getMessage()])
+            ? __('workspaces.errors.init_failed', ['code' => $e->errorCode, 'message' => $e->errorCode === 'auth' ? __('workspaces.errors.repo_auth') : $e->getMessage()])
             : $e->getMessage();
 
         $workspace->forceFill([
             'status' => WorkspaceStatus::Failed,
             'status_message' => mb_substr($message, 0, 4000),
         ])->save();
+        app(TaskPreparer::class)->workspaceFailed($workspace, $e instanceof DaemonTransportException ? (string) $e->errorCode : '', $message);
     }
 }

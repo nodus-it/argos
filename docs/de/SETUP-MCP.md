@@ -95,7 +95,7 @@ die [REST API](REST-API.md#einen-workspace-anlegen)).
 
 | Tool | Was es tut |
 | --- | --- |
-| `task_create` | Startet eine automatische Aufgabe in einem Workspace: planen (je nach `plan`: `off` / `auto` / `approve`), auf eigenem Branch umsetzen, fehlschlagende Quality-Gates beheben, ausliefern (je nach `ship`: `pr` / `draft_pr` / `none`). Argumente: `workspace`, `prompt`, optional `title`, `issue` (Ticket-Nummer im Tracker des Workspaces), `base_branch`, `plan`, `ship`, `auto_merge` (schaltet das Auto-Merge des Providers ein, siehe [Pull Requests](PULL-REQUESTS.md#auto-merge)). Läuft auf deinem Abo; kehrt sofort zurück. |
+| `task_create` | Startet eine automatische Aufgabe in einem Workspace: planen (je nach `plan`: `off` / `auto` / `approve`), auf eigenem Branch umsetzen, fehlschlagende Quality-Gates beheben, ausliefern (je nach `ship`: `pr` / `draft_pr` / `none`). Argumente: `workspace` oder `repo_url` (die URL des Repositorys; Argos findet den Workspace), `prompt`, optional `callback_url` ([Status-Webhook](REST-API.md#status-webhook)), `config_repository`, `title`, `issue` (Ticket-Nummer im Tracker des Workspaces), `base_branch`, `plan`, `ship`, `auto_merge` (schaltet das Auto-Merge des Providers ein, siehe [Pull Requests](PULL-REQUESTS.md#auto-merge)). Läuft auf deinem Abo; kehrt sofort zurück. |
 | `task_get` | Eine Aufgabe — Status, Besitz, Branch, Pull Request (Zustand, Checks, Review, Konflikte), Gates, Ticket und `auto.state`. Frag sie ab, um einem Lauf zu folgen. |
 | `task_plan_decide` | Gibt einen wartenden Plan frei oder lehnt ihn ab (`decision`, optional `feedback`). |
 | `task_message` | Schreibt in eine Aufgabe (`text`); mit `resume_auto` läuft der Lauf danach selbstständig weiter. |

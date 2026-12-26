@@ -25,7 +25,7 @@ class TaskComposer
     ) {}
 
     /**
-     * @param  array{title?: string, prompt?: string, model?: string|null, mode?: string, base_branch?: string, issue?: array<string, mixed>|null, parent_id?: string|null, auto_merge?: bool, auto?: bool, plan?: string|null, ship?: string|null, max_fix_rounds?: int|null}  $form
+     * @param  array{title?: string, prompt?: string, model?: string|null, mode?: string, base_branch?: string, issue?: array<string, mixed>|null, parent_id?: string|null, auto_merge?: bool, config_repository?: string|null, auto?: bool, plan?: string|null, ship?: string|null, max_fix_rounds?: int|null}  $form
      * @return array{task: Task, draft: string}
      */
     public function start(Workspace $workspace, User $by, AgentCredential $agent, array $form): array
@@ -36,6 +36,7 @@ class TaskComposer
             'external_ref' => $form['issue'] ?? null,
             'parent_task_id' => $form['parent_id'] ?? null,
             'auto_merge' => ($form['auto_merge'] ?? false) ?: null,
+            'config_repository' => ($form['config_repository'] ?? '') ?: null,
         ], fn ($value): bool => $value !== null);
 
         if ($form['auto'] ?? false) {

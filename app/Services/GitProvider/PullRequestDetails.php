@@ -12,7 +12,7 @@ namespace App\Services\GitProvider;
  * (e.g. `behindBase` null, `autoMerge` false on Bitbucket).
  *
  * @phpstan-type FailedCheck array{name: string, url: ?string}
- * @phpstan-type Checks array{state: 'pending'|'success'|'failure'|'none', url: ?string, failed: list<FailedCheck>}
+ * @phpstan-type Checks array{state: 'pending'|'success'|'failure'|'none'|'unknown', url: ?string, failed: list<FailedCheck>}
  * @phpstan-type Review array{author: string, avatar?: ?string, profile?: ?string, url?: ?string, state: string, body: string, submitted_at: ?string}
  * @phpstan-type Comment array{id: string, author: string, avatar?: ?string, profile?: ?string, body: string, path: ?string, line: ?int, url: ?string, created_at: ?string}
  */

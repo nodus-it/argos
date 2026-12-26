@@ -6,11 +6,13 @@ namespace App\Providers;
 
 use App\Services\Anthropic\AnthropicTokenValidator;
 use App\Services\GitProvider\GitProviderRegistry;
+use App\Services\Workspace\TaskContainers;
 use App\Services\Workspace\WorkspaceDaemonClient;
 use App\Services\Workspace\WorkspaceProvisioner;
 use App\Testing\E2eConnectAccountCommand;
 use App\Testing\FakeAnthropicTokenValidator;
 use App\Testing\FakeGitService;
+use App\Testing\FakeTaskContainers;
 use App\Testing\FakeWorkspaceDaemon;
 use App\Testing\FakeWorkspaceProvisioner;
 use Illuminate\Support\ServiceProvider;
@@ -59,6 +61,7 @@ class E2eFakeServiceProvider extends ServiceProvider
         // Workspaces: no containers, and a scripted daemon that feeds events
         // through the real ingest path.
         $this->app->singleton(WorkspaceDaemonClient::class, FakeWorkspaceDaemon::class);
+        $this->app->singleton(TaskContainers::class, FakeTaskContainers::class);
         $this->app->singleton(WorkspaceProvisioner::class, FakeWorkspaceProvisioner::class);
 
         // Test-only seeding helper for OAuth-auth runs (the real browser OAuth

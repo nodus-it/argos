@@ -16,6 +16,8 @@ final readonly class CredentialVerification
     public function __construct(
         public CredentialVerificationStatus $status,
         public ?string $message = null,
+        /** Rejected with a 401: the token itself is no longer valid. */
+        public bool $unauthorized = false,
     ) {}
 
     public static function valid(): self
@@ -23,9 +25,9 @@ final readonly class CredentialVerification
         return new self(CredentialVerificationStatus::Valid);
     }
 
-    public static function rejected(?string $message = null): self
+    public static function rejected(?string $message = null, bool $unauthorized = false): self
     {
-        return new self(CredentialVerificationStatus::Rejected, $message);
+        return new self(CredentialVerificationStatus::Rejected, $message, $unauthorized);
     }
 
     public static function unreachable(?string $message = null): self

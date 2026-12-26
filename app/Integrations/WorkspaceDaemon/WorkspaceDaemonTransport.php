@@ -81,7 +81,14 @@ interface WorkspaceDaemonTransport
     /** @return list<array{path: string, from_path: string|null, status: string, additions: int, deletions: int, binary: bool, generated: bool, hash: string}> */
     public function gitChanges(string $worktree, string $base): array;
 
-    public function gitFetch(): void;
+    /** Fetch origin in the main clone, or in a task's own clone. */
+    public function gitFetch(?string $worktree = null): void;
+
+    /** Record in the background which checks already fail on a base commit. */
+    public function captureBaseline(string $commit): void;
+
+    /** Take the unpushed work a removed task left behind into the main clone. */
+    public function importBackup(string $worktree): void;
 
     /**
      * @param  array{name: string, email: string}  $author

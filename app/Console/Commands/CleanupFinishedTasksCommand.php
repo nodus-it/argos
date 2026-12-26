@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Enums\WorkspaceStatus;
+use App\Jobs\Workspace\CleanupTaskJob;
 use App\Models\Task;
-use App\Services\Workspace\TaskCleanup;
 use Illuminate\Console\Command;
 
 /**
@@ -21,17 +22,18 @@ class CleanupFinishedTasksCommand extends Command
 
     protected $description = 'Remove preview, worktree and database of tasks that finished long enough ago.';
 
-    public function handle(TaskCleanup $cleanup): int
+    public function handle(): int
     {
         $cleaned = 0;
 
         Task::query()
             ->with('workspace')
-            ->whereHas('workspace')
+            // A stopped workspace is cleaned up on a later pass.
+            ->whereHas('workspace', fn ($q) => $q->where('status', WorkspaceStatus::Running->value))
             ->whereNotNull('done_at')
             ->whereNull('cleaned_at')
             ->where('session_open', false)
-            ->each(function (Task $task) use ($cleanup, &$cleaned): void {
+            ->each(function (Task $task) use (&$cleaned): void {
                 if ($task->done_at === null || $task->done_at->gt(now()->subDays($task->workspace->cleanup_after_days))) {
                     return;
                 }
@@ -41,14 +43,12 @@ class CleanupFinishedTasksCommand extends Command
 
                     return;
                 }
-                if ($cleanup->cleanup($task)) {
-                    $task->forceFill(['archived_at' => $task->archived_at ?? now()])->save();
-                    $this->line('Cleaned up '.$task->workspace->slug.'/'.$task->slug);
-                    $cleaned++;
-                }
+                CleanupTaskJob::dispatch($task->id);
+                $this->line('Cleaning up '.$task->workspace->slug.'/'.$task->slug);
+                $cleaned++;
             });
 
-        $this->info("{$cleaned} finished task(s) cleaned up.");
+        $this->info("{$cleaned} finished task(s) handed to the queue for clean-up.");
 
         return self::SUCCESS;
     }

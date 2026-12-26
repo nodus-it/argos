@@ -41,8 +41,10 @@ class WorkerSidecarManager
         $label = ['--label', self::WORKSPACE_LABEL.'='.$workspace->slug];
 
         $this->stopWorkspaceContainers($workspace);
-        if (! $this->networkExists($network)) {
-            $this->mustRun(['docker', 'network', 'create', ...$label, $network], 30);
+        // Internal: the workspace must not get around the egress proxy here.
+        if (! $this->internalNetworkExists($network)) {
+            $this->runQuietly(['docker', 'network', 'rm', $network], 30);
+            $this->mustRun(['docker', 'network', 'create', '--internal', '-o', 'com.docker.network.bridge.inhibit_ipv4=true', ...$label, $network], 30);
         }
 
         $containers = [];
@@ -86,6 +88,23 @@ class WorkerSidecarManager
         }
 
         return new WorkerSidecars($network, $env, $containers);
+    }
+
+    /** How to reach the sidecars the workspace started: network and connection env. */
+    public function connection(Workspace $workspace): WorkerSidecars
+    {
+        $services = $workspace->backingServices();
+        if ($services === []) {
+            return new WorkerSidecars;
+        }
+
+        $coordinates = app(BackingServiceResolver::class)->coordinates($workspace);
+        $env = [];
+        foreach ($services as $service) {
+            $env = array_merge($env, $service->connectionEnv($coordinates[$service->value]));
+        }
+
+        return new WorkerSidecars($this->workspaceNetworkName($workspace), $env);
     }
 
     /** Remove a workspace's sidecar containers; volumes and network stay. */
@@ -151,13 +170,13 @@ class WorkerSidecarManager
         return 'ws_'.$workspace->slug.'_svc';
     }
 
-    private function networkExists(string $network): bool
+    private function internalNetworkExists(string $network): bool
     {
-        $process = $this->newProcess(['docker', 'network', 'inspect', $network]);
+        $process = $this->newProcess(['docker', 'network', 'inspect', '-f', '{{.Internal}}', $network]);
         $process->setTimeout(15);
         $process->run();
 
-        return $process->isSuccessful();
+        return $process->isSuccessful() && trim($process->getOutput()) === 'true';
     }
 
     /**
