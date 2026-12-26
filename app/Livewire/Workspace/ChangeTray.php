@@ -87,7 +87,7 @@ class ChangeTray extends Component
             'count' => count($files),
             'additions' => array_sum(array_column($files, 'additions')),
             'deletions' => array_sum(array_column($files, 'deletions')),
-            'gates' => self::gateSummary($run),
+            'gates' => self::gateSummary($run, $diff !== null ? WorkspaceDiffService::fingerprint($files) : null, app(WorkspaceSetupService::class)->availableGates($task->workspace)),
             'canOperate' => $canOperate,
             'gatesLocked' => app(WorkspaceSetupService::class)->lockReason($task->workspace, $task) !== null,
         ]);
@@ -127,8 +127,13 @@ class ChangeTray extends Component
         return $todos;
     }
 
-    /** One phrase for the gate state: not run, running, all green, or which failed. */
-    public static function gateSummary(?WorkspaceGateRun $run): string
+    /**
+     * One phrase for the gate state: not run, running, out of date, which
+     * failed, or green with the gates that did not check anything.
+     *
+     * @param  list<string>|null  $available  the repository's gates (GateRows::of)
+     */
+    public static function gateSummary(?WorkspaceGateRun $run, ?string $fingerprint = null, ?array $available = null): string
     {
         if ($run === null || $run->status === GateRunStatus::Error) {
             return __('workspaces.tray.gates_none');
@@ -136,9 +141,18 @@ class ChangeTray extends Component
         if ($run->status === GateRunStatus::Running) {
             return __('workspaces.tray.gates_running');
         }
+        if ($run->isStale($fingerprint)) {
+            return __('workspaces.tray.gates_stale');
+        }
         $failed = GateRows::failed($run);
         if ($failed === []) {
-            return __('workspaces.tray.gates_green');
+            $skipped = GateRows::skipped($run, $available);
+
+            return match (true) {
+                $run->passedCount() === 0 => __('workspaces.tray.gates_nothing_checked'),
+                $skipped === [] => __('workspaces.tray.gates_green'),
+                default => __('workspaces.tray.gates_green_skipped', ['summary' => $run->passedCount().'/'.count($run->ranGates()), 'gates' => implode(', ', $skipped)]),
+            };
         }
 
         $phpstan = array_sum(array_map('count', GateAnnotations::fromRun($run)['phpstan']));

@@ -38,6 +38,20 @@ class WorkspaceDiffService
         });
     }
 
+    /**
+     * Names the state of a task's changes against its base: the same content
+     * has the same fingerprint, committed or not.
+     *
+     * @param  array<int, array<string, mixed>>  $files  the `files` of a summary
+     */
+    public static function fingerprint(array $files): string
+    {
+        $rows = array_map(fn (array $f): string => implode("\0", [$f['path'], $f['from_path'] ?? '', $f['status'], $f['hash']]), $files);
+        sort($rows);
+
+        return sha1(implode("\n", $rows));
+    }
+
     /** After a commit or push the numbers move on — the next summary asks again. */
     public function forget(Task $task): void
     {

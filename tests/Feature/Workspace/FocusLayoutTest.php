@@ -323,6 +323,16 @@ class FocusLayoutTest extends TestCase
         $this->assertSame(__('workspaces.tray.gates_green'), ChangeTray::gateSummary($run->fresh()));
     }
 
+    public function test_the_change_tray_names_skipped_gates_and_an_outdated_run(): void
+    {
+        $run = WorkspaceGateRun::factory()->create(['workspace_id' => $this->workspace->id, 'status' => GateRunStatus::Passed, 'fingerprint' => sha1('a'), 'gates' => ['artisan' => 'pass', 'pint' => 'skip']]);
+
+        $this->assertSame(__('workspaces.tray.gates_green_skipped', ['summary' => '1/1', 'gates' => 'Pint, PHPStan']), ChangeTray::gateSummary($run, sha1('a'), ['pint', 'phpstan', 'artisan']));
+        $this->assertSame(__('workspaces.tray.gates_stale'), ChangeTray::gateSummary($run, sha1('b')));
+        $run->update(['gates' => ['artisan' => 'skip', 'pint' => 'skip']]);
+        $this->assertSame(__('workspaces.tray.gates_nothing_checked'), ChangeTray::gateSummary($run->fresh(), sha1('a')));
+    }
+
     public function test_notices_before_claude_works_stand_without_a_claude_head(): void
     {
         $task = Task::factory()->create(['workspace_id' => $this->workspace->id]);

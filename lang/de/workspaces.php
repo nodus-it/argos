@@ -27,6 +27,7 @@ return [
         'workspace_unavailable' => 'Der Workspace ist nicht verfügbar.',
         'queue_timeout' => 'Workspace oder Agent wurden nicht rechtzeitig verfügbar.',
         'usage_limit' => 'Der Agent hat sein Nutzungslimit erreicht; der Lauf geht :time weiter.',
+        'pr_gates_ok_skipped' => 'Quality-Gates: :summary grün. Nicht geprüft: :gates.',
         'pr_gates_ok' => 'Quality-Gates: :summary grün.',
         'pr_gates_failed' => 'Quality-Gates: :summary grün — weiterhin rot: :gates.',
         'prompts' => [
@@ -191,6 +192,9 @@ return [
         'gates_none' => 'Gates noch nicht gelaufen',
         'gates_running' => 'Gates laufen …',
         'gates_green' => 'Gates alle grün',
+        'gates_green_skipped' => 'Gates :summary grün · nicht geprüft: :gates',
+        'gates_nothing_checked' => 'Gates haben nichts geprüft',
+        'gates_stale' => 'seit dem letzten Gate-Lauf geändert',
         'gates_failed' => ':gates fehlgeschlagen',
         'check' => 'Gates prüfen',
         'review' => 'Review',
@@ -295,6 +299,7 @@ return [
         'ship_summary' => 'Gates: :summary grün.',
         'ship_warning' => 'Gates: :summary grün — fehlgeschlagene Gates blockieren das Ausliefern nicht.',
         'no_log' => 'Dieses Gate hat in diesem Lauf kein Log.',
+        'stale' => 'Die Dateien haben sich seit diesem Lauf geändert. Für den aktuellen Stand erneut prüfen.',
     ],
     'issue' => [
         'run' => [

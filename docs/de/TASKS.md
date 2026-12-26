@@ -363,6 +363,10 @@ mitbringen, und Docker-Compose-Stacks werden validiert.
   diesem Commit teilen sie, sodass nur Fehler zählen, die die Aufgabe **neu
   einführt**. Ohne Baseline (wird noch erfasst oder ist fehlgeschlagen) zählt
   jeder Fehler.
+- **Ergebnis und Stand gehören zusammen:** Ändern sich nach einem Lauf Dateien,
+  sagt Argos das, statt das alte Ergebnis als aktuell zu zeigen, und die erneute
+  Prüfung eines einzelnen Gates behält die Ergebnisse der anderen nicht mehr.
+  Gates, die nichts geprüft haben, werden genannt, auch im Pull Request.
 - Ein Lauf gleichzeitig pro Aufgabe. Ein Klick auf ein Gate — auch ein grünes —
   öffnet seine **Gate-Details**: Ergebnis, Dauer, Zeitpunkt, den
   Baseline-Hinweis, das vollständige Log mit Suche und die betroffenen Dateien

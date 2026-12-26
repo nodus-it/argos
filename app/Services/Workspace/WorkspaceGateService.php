@@ -11,6 +11,8 @@ use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceGateRun;
+use App\Services\Git\WorkspaceDiffService;
+use App\Support\GateRows;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -73,6 +75,7 @@ class WorkspaceGateService
             'triggered_by' => $by->id,
             'status' => GateRunStatus::Running,
             'base_commit' => $task->base_commit,
+            'fingerprint' => $this->currentFingerprint($task),
             'baseline' => $this->baselineFor($workspace, $task->base_commit),
             'only' => $only,
             'started_at' => now(),
@@ -87,6 +90,16 @@ class WorkspaceGateService
         }
 
         return $run->refresh();
+    }
+
+    /** The state of the task's changes right now; null when the daemon cannot tell. */
+    private function currentFingerprint(Task $task): ?string
+    {
+        try {
+            return WorkspaceDiffService::fingerprint($this->daemon->forTask($task)->gitChanges($task->slug, 'origin/'.$task->base_branch));
+        } catch (DaemonTransportException) {
+            return null;
+        }
     }
 
     public function latest(Task $task): ?WorkspaceGateRun
@@ -211,7 +224,7 @@ class WorkspaceGateService
      * for the ship dialogs and the pull request text. Null before the first
      * finished run.
      *
-     * @return array{summary: string, failed: list<string>}|null
+     * @return array{summary: string, failed: list<string>, skipped: list<string>}|null
      */
     public function outcome(Task $task): ?array
     {
@@ -220,7 +233,7 @@ class WorkspaceGateService
             return null;
         }
 
-        return ['summary' => $run->passedCount().'/'.count($run->ranGates()), 'failed' => array_values($run->failedGates())];
+        return ['summary' => $run->passedCount().'/'.count($run->ranGates()), 'failed' => $run->failedGates(), 'skipped' => GateRows::skipped($run)];
     }
 
     private function active(Task $task): ?WorkspaceGateRun
@@ -253,11 +266,13 @@ class WorkspaceGateService
 
         $logRuns = [];
         if ($run->only !== null) {
-            // One gate re-checked: the others keep their result and log from the run before.
+            // One gate re-checked: the others keep their result and log from the
+            // run before, unless that run checked other changes.
             $previous = WorkspaceGateRun::query()
                 ->where('task_id', $run->task_id)
                 ->whereKeyNot($run->id)
                 ->whereNotNull('finished_at')
+                ->where('fingerprint', $run->fingerprint)
                 ->latest('finished_at')
                 ->first();
             $checked = $run->only === 'pest' ? ['pest', 'phpunit'] : [$run->only];

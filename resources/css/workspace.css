@@ -829,7 +829,8 @@ a.ag-ref-chip:hover { text-decoration: underline; }
 .ag-gates .ag-gate { width: auto; min-height: 32px; padding: 5px 10px; gap: 6px; border: 1px solid var(--ag-border); border-radius: 999px; background: var(--ag-surface); font-size: 12.5px; }
 .ag-gates .ag-gate:hover { background: var(--ag-raised); }
 .ag-gates .ag-gate-chev { display: none; }
-.ag-gates .ag-gate-state:not(.is-fail):not(.is-running) { display: none; }
+.ag-gates .ag-gate-state:not(.is-fail):not(.is-running):not(.is-skip) { display: none; }
+.ag-gates.is-stale .ag-gate-dot, .ag-gates.is-stale .ag-gate-state { opacity: .5; }
 
 /* Pull request: state, provider, status icons, reviewers, comments. */
 .ag-pr-sub-title { font-size: 13px; }

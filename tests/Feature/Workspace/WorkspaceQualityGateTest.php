@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceGateRun;
 use App\Models\WorkspaceMember;
+use App\Services\Git\WorkspaceDiffService;
 use App\Services\Workspace\TaskEventIngestor;
 use App\Services\Workspace\WorkspaceDaemonClient;
 use App\Services\Workspace\WorkspaceException;
@@ -29,6 +30,7 @@ use App\Testing\FakeWorkspaceDaemon;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -95,6 +97,33 @@ class WorkspaceQualityGateTest extends TestCase
         Event::assertDispatched(TaskStream::class, fn (TaskStream $e): bool => $e->taskId === TaskEventIngestor::WORKSPACE_KEY);
     }
 
+    public function test_a_run_is_outdated_once_the_changes_differ(): void
+    {
+        $run = $this->service()->run($this->task, $this->editor);
+        $current = fn (): string => WorkspaceDiffService::fingerprint((new FakeWorkspaceDaemon)->forTask($this->task)->gitChanges($this->task->slug, 'origin/main'));
+        $this->assertNotNull($run->fingerprint);
+        $this->assertFalse($run->isStale($current()));
+        $panel = fn () => Livewire::withoutLazyLoading()->actingAs($this->editor)->test(ContextPanel::class, ['workspaceId' => $this->workspace->id, 'taskId' => $this->task->id]);
+        $panel()->assertDontSee(__('workspaces.gates.stale'));
+
+        FakeWorkspaceDaemon::$diff = "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-Hello\n+Changed\n";
+        Cache::flush();
+
+        $this->assertTrue($run->isStale($current()));
+        $panel()->assertSee(__('workspaces.gates.stale'));
+    }
+
+    public function test_rechecking_one_gate_after_a_change_drops_the_other_results(): void
+    {
+        $this->service()->run($this->task, $this->editor);
+        FakeWorkspaceDaemon::$diff = "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-Hello\n+Changed\n";
+
+        $run = $this->service()->run($this->task, $this->editor, 'pint');
+
+        $this->assertSame('pass', $run->gates['pint']);
+        $this->assertSame('skip', $run->gates['pest']);
+    }
+
     public function test_viewers_cannot_run_gates(): void
     {
         $this->expectException(AuthorizationException::class);
@@ -155,6 +184,7 @@ class WorkspaceQualityGateTest extends TestCase
     public function test_a_busy_daemon_marks_the_run_as_error(): void
     {
         $daemon = $this->mock(WorkspaceDaemonClient::class);
+        $daemon->shouldReceive('forTask->gitChanges')->andReturn([]);
         $daemon->shouldReceive('forTask->runGates')->andThrow(new DaemonTransportException('busy', 409, 'gates_running'));
 
         try {

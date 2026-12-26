@@ -212,7 +212,10 @@
         @elseif ($gatesLocked !== null)
             <p class="ag-locked" data-testid="gates-locked">{{ $gatesLocked }} <a href="{{ $settingsUrl }}" wire:navigate>{{ __('workspaces.setup.locked_action') }}</a></p>
         @endif
-        <ul class="ag-card ag-gates">
+        @if ($gatesStale)
+            <p class="ag-note" data-testid="gates-stale">{{ __('workspaces.gates.stale') }}</p>
+        @endif
+        <ul @class(['ag-card ag-gates', 'is-stale' => $gatesStale])>
             @foreach ($gates as $gate)
                 <li class="ag-gate-item">
                     <button type="button" class="ag-gate" @disabled($task === null) aria-haspopup="dialog"

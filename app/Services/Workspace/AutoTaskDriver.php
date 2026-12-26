@@ -451,6 +451,7 @@ class AutoTaskDriver
 
         return match (true) {
             $outcome === null => '',
+            $outcome['failed'] === [] && $outcome['skipped'] !== [] => __('workspaces.auto.pr_gates_ok_skipped', ['summary' => $outcome['summary'], 'gates' => implode(', ', $outcome['skipped'])]),
             $outcome['failed'] === [] => __('workspaces.auto.pr_gates_ok', ['summary' => $outcome['summary']]),
             default => __('workspaces.auto.pr_gates_failed', ['summary' => $outcome['summary'], 'gates' => implode(', ', $outcome['failed'])]),
         };

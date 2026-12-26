@@ -326,6 +326,10 @@ and Docker Compose stacks are validated.
   errors already fail on the base commit; every task on that commit shares it,
   so only failures the task **introduces** count. Without a baseline (still
   being captured or failed) every failure counts.
+- **Result and state belong together:** once files change after a run, Argos
+  says so instead of showing the old result as current, and checking a single
+  gate again no longer keeps the others' results. Gates that did not check
+  anything are named, also in the pull request.
 - One run at a time per task. A click on any gate — green ones too — opens
   its **gate details**: result, duration, when it ran, the baseline hint, the
   full log with search, and the affected files (a click opens the review on

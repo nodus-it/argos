@@ -18,6 +18,7 @@ a **task**. See [Workspaces](docs/WORKSPACES.md).
 - **Browser checks:** every task has a headless Chromium that Claude opens the app with, including console and screenshots. The workspace image grows to about 4 GB.
 - **Commits:** a workspace decides whether Claude commits finished parts itself or only when asked.
 - **Gates of your own:** scripts in `.argos/gates/` run with the quality gates, and Docker Compose stacks are validated without starting them. See [Preparing a project](docs/PREPARE-PROJECT.md#gates-of-your-own).
+- **Honest gate results:** a gate result is marked as outdated once files changed since the run, and gates that checked nothing are named instead of counting as green.
 - **Handing tasks over:** `POST /api/v1/tasks` (and MCP `task_create`) finds the workspace by repository URL; with `callback_url` the task reports its status changes to another system. See [REST API](docs/REST-API.md#start-a-task-by-repository).
 - **In the browser:** live streaming, approvals and questions as cards for every member, presence and typing, images and `@file` mentions, Argos `/` commands plus the session's Claude Code commands, mode and model switch, Stop, checkpoints with *Reset to here*, a review mode with line comments, quality gates with logs and *send errors to Claude*.
 - **My work and the switcher:** The start page `/` is *My work* — own and invited tasks across all workspaces, waiting first. The task switcher (⌘J) groups tasks by status, filters "mine + invited / all" and shows owners and ticket references.

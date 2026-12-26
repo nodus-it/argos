@@ -27,6 +27,7 @@ return [
         'workspace_unavailable' => 'The workspace is not available.',
         'queue_timeout' => 'The workspace or an agent did not become available in time.',
         'usage_limit' => 'The agent hit its usage limit; the run continues :time.',
+        'pr_gates_ok_skipped' => 'Quality gates: :summary green. Not checked: :gates.',
         'pr_gates_ok' => 'Quality gates: :summary green.',
         'pr_gates_failed' => 'Quality gates: :summary green — still failing: :gates.',
         'prompts' => [
@@ -191,6 +192,9 @@ return [
         'gates_none' => 'Gates not run yet',
         'gates_running' => 'Gates running …',
         'gates_green' => 'all gates green',
+        'gates_green_skipped' => 'gates :summary green · not checked: :gates',
+        'gates_nothing_checked' => 'the gates checked nothing',
+        'gates_stale' => 'changed since the last gate run',
         'gates_failed' => ':gates failed',
         'check' => 'Check gates',
         'review' => 'Review',
@@ -295,6 +299,7 @@ return [
         'ship_summary' => 'Gates: :summary green.',
         'ship_warning' => 'Gates: :summary green — failed gates do not block shipping.',
         'no_log' => 'This gate has no log in this run.',
+        'stale' => 'The files changed since this run. Check again for the current state.',
     ],
     'issue' => [
         'run' => [
