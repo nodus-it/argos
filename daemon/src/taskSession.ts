@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Options, PermissionMode, PermissionResult, PermissionUpdate, SDKUserMessage, EffortLevel } from '@anthropic-ai/claude-agent-sdk';
 import { ApprovalRegistry } from './approvals.js';
-import { agentConfigDir, applyClaudeBin, claudeChildEnv, type SessionEnvironment } from './claudeEnv.js';
+import { agentConfigDir, applyClaudeBin, browserServers, claudeChildEnv, type SessionEnvironment } from './claudeEnv.js';
 import type { EventSink, PendingEvent, TaskState } from './events.js';
 import { sharedConfig } from './sharedConfig.js';
 import { guardDecision, type GuardMode } from './guard.js';
@@ -238,6 +238,7 @@ export class TaskSession {
             settingSources: ['project', 'local'],
             systemPrompt: { type: 'preset', preset: 'claude_code', append: [this.params.appendSystemPrompt ?? '', shared.instructions].filter((text) => text !== '').join('\n\n') },
             plugins: shared.plugins,
+            mcpServers: browserServers(this.environment),
             canUseTool: (toolName, input, options) => this.canUseTool(toolName, input, options),
             hooks: {
                 PreToolUse: [

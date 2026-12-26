@@ -6,6 +6,8 @@ export interface SessionEnvironment {
     workspaceDir: string;
     agentsDir: string;
     claudeBin?: string;
+    /** Entry script of the browser's MCP server; without it sessions have no browser. */
+    browserMcp?: string;
     /** Base environment for the claude child process (defaults to process.env). */
     baseEnv?: NodeJS.ProcessEnv;
 }
@@ -41,6 +43,22 @@ export function claudeChildEnv(environment: SessionEnvironment, agentId: string,
     env.CLAUDE_CONFIG_DIR = configDir;
 
     return env;
+}
+
+/** The headless browser every session gets to check its work with. */
+export function browserServers(environment: SessionEnvironment): NonNullable<Options['mcpServers']> {
+    if (environment.browserMcp === undefined || environment.browserMcp === '') {
+        return {};
+    }
+
+    return {
+        browser: {
+            command: process.execPath,
+            // Chromium's own sandbox needs privileges the container does not have.
+            args: [environment.browserMcp, '--browser', 'chromium', '--headless', '--isolated', '--no-sandbox', '--output-dir', '/tmp/browser'],
+            env: { PLAYWRIGHT_BROWSERS_PATH: '0' },
+        },
+    };
 }
 
 /**

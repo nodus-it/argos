@@ -87,6 +87,7 @@ async function main(): Promise<void> {
             workspaceDir,
             agentsDir: process.env.ARGOS_AGENTS_DIR ?? '/home/agent/.claude-agents',
             claudeBin,
+            browserMcp: process.env.ARGOS_BROWSER_MCP || undefined,
         },
         credentialHelper: process.env.ARGOS_CREDENTIAL_HELPER ?? '/opt/argos/bin/git-credential-argos',
         oneshotRunner: (params) => query(params) as unknown as AsyncIterable<SdkMessageLike>,

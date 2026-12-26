@@ -1,0 +1,10 @@
+{
+    "name": "@argos/workspace-browser",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Headless browser the agent checks its work with, served to the session as an MCP server.",
+    "license": "AGPL-3.0-or-later",
+    "dependencies": {
+        "@playwright/mcp": "0.0.88"
+    }
+}

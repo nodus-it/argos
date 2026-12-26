@@ -37,6 +37,18 @@ RUN set -eux; \
     echo "${sum}  /opt/argos/bin/docker-compose" | sha256sum -c -; \
     chmod 0755 /opt/argos/bin/docker-compose
 
+# Headless Chromium with its system libraries, driven through Playwright's MCP
+# server. The path is not exported: a project's own Playwright keeps its own.
+COPY .tools/docker/worker/workspace/browser/package.json .tools/docker/worker/workspace/browser/package-lock.json /opt/argos/browser/
+RUN set -eux; \
+    export PATH="/opt/argos/node/bin:${PATH}"; \
+    cd /opt/argos/browser; \
+    npm ci --no-audit --no-fund; \
+    apt-get update; \
+    PLAYWRIGHT_BROWSERS_PATH=0 node node_modules/playwright/cli.js install --with-deps chromium; \
+    rm -rf /var/lib/apt/lists/*
+ENV ARGOS_BROWSER_MCP=/opt/argos/browser/node_modules/@playwright/mcp/cli.js
+
 # Daemon: install with dev deps to compile, then prune. The Claude Agent SDK
 # is fetched here, never vendored in the repo.
 ENV PATH="/opt/argos/node/bin:${PATH}"

@@ -32,13 +32,14 @@ describe('TaskSession', () => {
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-    const make = (script: Script, overrides: Partial<TaskStartParams> = {}, configure?: Parameters<typeof fakeFactory>[1]) => {
+    const make = (script: Script, overrides: Partial<TaskStartParams> = {}, configure?: Parameters<typeof fakeFactory>[1], environment: { browserMcp?: string } = {}) => {
         const { factory, queries } = fakeFactory(script, configure);
         const approvals = new ApprovalRegistry();
         const session = new TaskSession('task_1', { ...params, cwd: join(dir, 'tasks', 'fix-login'), ...overrides }, (e) => events.push(e), approvals, factory, {
             workspaceDir: dir,
             agentsDir: join(dir, 'agents'),
             baseEnv: { PATH: '/usr/bin', ARGOS_DAEMON_TOKEN: 'daemon-secret', ANTHROPIC_API_KEY: 'sk-api', HOME: '/home/agent' },
+            ...environment,
         });
 
         return { session, queries, approvals };
@@ -88,6 +89,22 @@ describe('TaskSession', () => {
         const options = queries[0]!.options;
         expect((options.systemPrompt as { append: string }).append).toMatch(/^Several humans may write in this task\.\n\n[^]*Write tests\.$/);
         expect(options.plugins).toEqual([{ type: 'local', path: join(config, 'plugin') }]);
+        await session.stop();
+    });
+
+    it('gives the session a headless browser when the image has one', async () => {
+        const without = make(echo);
+        without.session.start();
+        await waitFor(() => ofType('session.started').length === 1);
+        expect(without.queries[0]!.options.mcpServers).toEqual({});
+        await without.session.stop();
+
+        const { session, queries } = make(echo, {}, undefined, { browserMcp: '/opt/browser/cli.js' });
+        session.start();
+        await waitFor(() => queries.length === 1);
+        expect(queries[0]!.options.mcpServers).toEqual({
+            browser: expect.objectContaining({ args: expect.arrayContaining(['/opt/browser/cli.js', '--headless', '--isolated']) }),
+        });
         await session.stop();
     });
 

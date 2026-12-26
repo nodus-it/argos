@@ -153,6 +153,10 @@ steps fold into *Show N more steps*.
   the same Claude conversation.
 - Claude works in the task's worktree. Slash commands, skills and `CLAUDE.md`
   of the repository are loaded like in Claude Code.
+- Claude has a **headless browser** (Chromium, driven through Playwright) in the
+  task's container: it can open the app it started there, click through it, read
+  the browser console and take screenshots. In *Ask before changes* these steps
+  ask like any other tool.
 
 An **action bar** above the text field shows what changed — files, added and
 removed lines and the state of the [quality gates](#quality-gates), or commits

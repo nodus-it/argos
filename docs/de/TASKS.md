@@ -170,6 +170,10 @@ drei Schritte klappen zu *N weitere Schritte anzeigen* zusammen.
   fortsetzen** dieselbe Claude-Unterhaltung fort.
 - Claude arbeitet im Worktree der Aufgabe. Slash-Commands, Skills und die
   `CLAUDE.md` des Repositorys werden wie in Claude Code geladen.
+- Claude hat im Container der Aufgabe einen **Headless-Browser** (Chromium, über
+  Playwright gesteuert): Es kann die dort gestartete App öffnen, durchklicken,
+  die Browser-Konsole lesen und Screenshots machen. Im Modus *Vor Änderungen
+  fragen* fragen diese Schritte wie jedes andere Werkzeug.
 
 Eine **Aktionsleiste** über dem Eingabefeld zeigt, was sich geändert hat —
 Dateien, hinzugefügte und entfernte Zeilen und den Stand der

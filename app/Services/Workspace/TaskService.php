@@ -748,6 +748,7 @@ class TaskService
             'Reply in the language the humans write in. In German, address them informally with "du", as Argos itself does, never with "Sie".',
             "You are in this task's own container. Work only in its folder ({$task->worktree_path}): it has its own branch, database and preview. /workspace/repo is a read-only copy of the project that Argos manages.",
             'Humans may edit files in the editor while you work — re-read a file before changing it if it might have moved on.',
+            'You have a headless browser (the `browser` tools). After a change people can see, start the app in this container, open the page there and check it, including the browser console, before you call it done.',
             $workspace->commit_mode->instruction(),
             'Never push, never rewrite pushed history and never open pull requests: the humans push and open the pull request through Argos.',
             'Do what is asked directly in the code. Write a concept, plan or design document only when someone asks for one in so many words; when a request is unclear, ask in the chat instead.',
