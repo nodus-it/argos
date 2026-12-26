@@ -8,7 +8,7 @@ import { scriptRunner } from './gates.js';
 import { editorToken, startEditorGate } from './editorGate.js';
 import { buildApp } from './http.js';
 import { cacheEnv, layoutFor } from './layout.js';
-import { setupRunner } from './worktrees.js';
+import { adoptWorktree, setupRunner } from './worktrees.js';
 import { Outbox, type Acks } from './outbox.js';
 import type { SdkMessageLike } from './normalize.js';
 import type { QueryFactory, QueryLike } from './taskSession.js';
@@ -51,6 +51,8 @@ async function main(): Promise<void> {
     const credentialPort = Number(process.env.ARGOS_CREDENTIAL_PORT ?? '7778');
     const claudeBin = process.env.ARGOS_CLAUDE_BIN || undefined;
     const workspaceDir = process.env.ARGOS_WORKSPACE_DIR ?? '/workspace';
+    const taskId = process.env.ARGOS_TASK_ID || undefined;
+    const taskSlug = process.env.ARGOS_TASK_SLUG || undefined;
 
     const outbox = new Outbox(
         async (batch) => {
@@ -68,6 +70,12 @@ async function main(): Promise<void> {
         },
         { onDeliveryError: (error) => console.error(`[argos-daemon] event delivery failed: ${error instanceof Error ? error.message : String(error)}`) },
     );
+
+    if (taskId !== undefined && taskSlug !== undefined) {
+        // Events outside a session (checkpoints) continue the manager's numbering too.
+        outbox.setSeqOffset(taskId, Number(process.env.ARGOS_TASK_SEQ ?? '0'));
+        await adoptWorktree(layoutFor(workspaceDir), taskSlug, taskId);
+    }
 
     const queryFactory: QueryFactory = (params) => query(params) as unknown as QueryLike;
 

@@ -32,6 +32,27 @@ class DaemonEventEndpointTest extends TestCase
             ->assertExactJson(['acks' => [$task->id => 1, '_workspace' => 4]]);
     }
 
+    public function test_a_task_container_speaks_only_for_its_own_task(): void
+    {
+        $workspace = Workspace::factory()->create(['daemon_token' => 'tok']);
+        [$task, $other] = Task::factory()->count(2)->create(['workspace_id' => $workspace->id]);
+        $url = fn (Task $t): string => "/internal/workspaces/{$workspace->id}/tasks/{$t->id}/events";
+        $batch = ['batch_id' => 'b', 'events' => [
+            ['task_id' => $task->id, 'seq' => 1, 'type' => 'assistant.message', 'data' => ['text' => 'hi']],
+            ['task_id' => $other->id, 'seq' => 1, 'type' => 'assistant.message', 'data' => ['text' => 'forged']],
+        ]];
+
+        $this->postJson($url($task), $batch, ['Authorization' => 'Bearer '.$task->daemonToken()])
+            ->assertOk()
+            ->assertExactJson(['acks' => [$task->id => 1]]);
+        $this->assertSame(0, $other->fresh()->last_seq);
+
+        // Neither another task's address nor the workspace's accepts its token.
+        $this->postJson($url($other), $batch, ['Authorization' => 'Bearer '.$task->daemonToken()])->assertUnauthorized();
+        $this->postJson("/internal/workspaces/{$workspace->id}/events", $batch, ['Authorization' => 'Bearer '.$task->daemonToken()])->assertUnauthorized();
+        $this->postJson($url(Task::factory()->create()), $batch, ['Authorization' => 'Bearer tok'])->assertUnauthorized();
+    }
+
     public function test_empty_batches_answer_an_empty_ack_object(): void
     {
         $workspace = Workspace::factory()->create(['daemon_token' => 'tok']);

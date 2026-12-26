@@ -241,6 +241,10 @@ export async function headCommit(dir: string): Promise<string | null> {
     return result.exitCode === 0 ? result.stdout.trim() : null;
 }
 
+export async function hasCommit(dir: string, sha: string): Promise<boolean> {
+    return !(await gitUnchecked(['cat-file', '-e', `${sha}^{commit}`], dir)).failed;
+}
+
 export async function fetch(dir: string): Promise<void> {
     await git(['fetch', '--prune', 'origin'], dir);
 }

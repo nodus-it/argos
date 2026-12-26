@@ -121,11 +121,25 @@ class WorkspaceQualityGateTest extends TestCase
 
     public function test_only_one_run_at_a_time(): void
     {
-        // One container: a run of another task blocks too.
+        // Another task has a container of its own: its run does not block this one.
         WorkspaceGateRun::factory()->create(['task_id' => Task::factory()->create(['workspace_id' => $this->workspace->id])->id, 'status' => GateRunStatus::Running, 'gates' => null]);
+        $this->assertSame(GateRunStatus::Failed, $this->service()->run($this->task, $this->editor)->status);
 
+        WorkspaceGateRun::factory()->create(['task_id' => $this->task->id, 'status' => GateRunStatus::Running, 'gates' => null]);
         $this->expectException(WorkspaceException::class);
         $this->service()->run($this->task, $this->editor);
+    }
+
+    public function test_a_task_container_reports_only_its_own_runs_and_no_baselines(): void
+    {
+        $run = WorkspaceGateRun::factory()->create(['task_id' => $this->task->id, 'status' => GateRunStatus::Running, 'gates' => null]);
+        $other = Task::factory()->create(['workspace_id' => $this->workspace->id]);
+        $completed = ['run_id' => $run->id, 'gates' => ['pint' => 'pass'], 'logs' => []];
+
+        $this->assertFalse($this->service()->apply($this->workspace, 'gates.completed', $completed, $other));
+        $this->assertSame(GateRunStatus::Running, $run->fresh()->status);
+        $this->assertFalse($this->service()->apply($this->workspace, 'gates.baseline', ['commit' => str_repeat('a', 40), 'state' => 'ready'], $this->task));
+        $this->assertTrue($this->service()->apply($this->workspace, 'gates.completed', $completed, $this->task));
     }
 
     public function test_a_lost_run_no_longer_blocks(): void
@@ -141,7 +155,7 @@ class WorkspaceQualityGateTest extends TestCase
     public function test_a_busy_daemon_marks_the_run_as_error(): void
     {
         $daemon = $this->mock(WorkspaceDaemonClient::class);
-        $daemon->shouldReceive('for->runGates')->andThrow(new DaemonTransportException('busy', 409, 'gates_running'));
+        $daemon->shouldReceive('forTask->runGates')->andThrow(new DaemonTransportException('busy', 409, 'gates_running'));
 
         try {
             $this->service()->run($this->task, $this->editor);

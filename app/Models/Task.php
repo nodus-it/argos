@@ -58,6 +58,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $base_commit
  * @property string|null $worktree_path
  * @property string|null $db_name
+ * @property Carbon|null $container_used_at
  * @property string|null $pr_url
  * @property int|null $pr_number
  * @property string|null $pr_state
@@ -117,6 +118,7 @@ class Task extends Model implements DemoTarget
         'base_commit',
         'worktree_path',
         'db_name',
+        'container_used_at',
         'pr_url',
         'pr_number',
         'pr_state',
@@ -155,6 +157,7 @@ class Task extends Model implements DemoTarget
             'cost_usd' => 'decimal:4',
             'session_open' => 'boolean',
             'queued_at' => 'datetime',
+            'container_used_at' => 'datetime',
             'pr_number' => 'integer',
             'pr_checks' => 'array',
             'pr_conflicts' => 'boolean',
@@ -181,6 +184,27 @@ class Task extends Model implements DemoTarget
     public function isResumable(): bool
     {
         return ! $this->session_open && in_array($this->session_status, [SessionStatus::Closed, SessionStatus::Error], true) && $this->claude_session_id !== null;
+    }
+
+    /** The task's own container (see TaskContainers). */
+    public function containerName(): string
+    {
+        return 'argos-task-'.strtolower($this->id);
+    }
+
+    /**
+     * Bearer token between the manager and the task's daemon: derived, so a
+     * task's container never learns the workspace's token or another task's.
+     */
+    public function daemonToken(): string
+    {
+        return hash_hmac('sha256', 'argos-task:'.$this->id, $this->workspace->daemon_token);
+    }
+
+    /** What the task's editor asks for (see Workspace::editorToken()). */
+    public function editorToken(): string
+    {
+        return hash_hmac('sha256', 'argos-editor', $this->daemonToken());
     }
 
     /** A pull request that can still change (open or draft). */

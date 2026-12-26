@@ -131,7 +131,7 @@ class TaskService
         }
 
         try {
-            $this->daemon->for($workspace)->startTask($task->id, [
+            $this->daemon->forTask($task)->startTask($task->id, [
                 'worktree' => $task->slug,
                 // Nobody answers in an automatic run: file tools outside the task's folder are refused.
                 'guard' => $task->auto_state?->isRunning() === true ? 'deny' : 'ask',
@@ -235,7 +235,7 @@ class TaskService
         }
 
         try {
-            WorkspaceException::wrapDaemon(fn () => $this->daemon->for($task->workspace)->interrupt($task->id));
+            WorkspaceException::wrapDaemon(fn () => $this->daemon->forTask($task)->interrupt($task->id));
         } catch (WorkspaceException $e) {
             if ($e->reason !== 'unknown_task') {
                 throw $e;
@@ -253,7 +253,7 @@ class TaskService
 
         $task->forceFill(['permission_mode' => $mode])->save();
         if ($task->session_open) {
-            WorkspaceException::wrapDaemon(fn () => $this->daemon->for($task->workspace)->setPermissionMode($task->id, $mode->value));
+            WorkspaceException::wrapDaemon(fn () => $this->daemon->forTask($task)->setPermissionMode($task->id, $mode->value));
         }
         $this->notices->notice($task, 'permission_mode', $by, ['mode' => $mode->value]);
     }
@@ -266,7 +266,7 @@ class TaskService
     {
         $task->forceFill(['permission_mode' => $mode])->save();
         if ($task->session_open) {
-            WorkspaceException::wrapDaemon(fn () => $this->daemon->for($task->workspace)->setPermissionMode($task->id, $mode->value));
+            WorkspaceException::wrapDaemon(fn () => $this->daemon->forTask($task)->setPermissionMode($task->id, $mode->value));
         }
     }
 
@@ -276,7 +276,7 @@ class TaskService
 
         $task->forceFill(['model' => $model])->save();
         if ($task->session_open) {
-            WorkspaceException::wrapDaemon(fn () => $this->daemon->for($task->workspace)->setModel($task->id, $model));
+            WorkspaceException::wrapDaemon(fn () => $this->daemon->forTask($task)->setModel($task->id, $model));
         }
         $this->notices->notice($task, 'model', $by, ['model' => $model]);
     }
@@ -291,7 +291,7 @@ class TaskService
 
         $task->forceFill(['effort' => $effort])->save();
         if ($task->session_open) {
-            WorkspaceException::wrapDaemon(fn () => $this->daemon->for($task->workspace)->setEffort($task->id, $effort));
+            WorkspaceException::wrapDaemon(fn () => $this->daemon->forTask($task)->setEffort($task->id, $effort));
         }
         $this->notices->notice($task, 'effort', $by, ['effort' => $effort]);
     }
@@ -365,7 +365,7 @@ class TaskService
         }
 
         try {
-            $this->daemon->for($task->workspace)->resolveApproval($task->id, $approval->id, $response);
+            $this->daemon->forTask($task)->resolveApproval($task->id, $approval->id, $response);
         } catch (DaemonTransportException $e) {
             if ($e->errorCode !== 'unknown_approval') {
                 // Not delivered: give the decision back so it can be retried.
@@ -626,7 +626,7 @@ class TaskService
 
         if ($task->session_open) {
             try {
-                $this->daemon->for($task->workspace)->stopTask($task->id);
+                $this->daemon->forTask($task, start: false)->stopTask($task->id);
             } catch (DaemonTransportException) {
                 // container gone — nothing left to stop
             }
@@ -743,7 +743,7 @@ class TaskService
             "Project: {$workspace->name}. Task: {$task->title}. Branch: {$task->branch} (based on {$task->base_branch}).",
             'Several humans may write in this task; every user message starts with the author in brackets, e.g. "[Ada]: …". Address people by name when it helps.',
             'Reply in the language the humans write in. In German, address them informally with "du", as Argos itself does, never with "Sie".',
-            "Work only in this task's own folder ({$task->worktree_path}): it has its own branch, database and preview. Other tasks of the workspace have their own folders — leave them alone.",
+            "You are in this task's own container. Work only in its folder ({$task->worktree_path}): it has its own branch, database and preview. /workspace/repo is a read-only copy of the project that Argos manages.",
             'Humans may edit files in the editor while you work — re-read a file before changing it if it might have moved on.',
             'Commit on your own whenever a self-contained, working part is done and checked (tests and linters you ran are green): one logical change per commit, a Conventional Commits message (feat:, fix:, refactor:, test:, docs:, chore:; subject ≤ 72 characters, imperative; a short body with what and why), ending with the trailer "Co-Authored-By: Claude <noreply@anthropic.com>". The git author is already set to the task owner — do not change it.',
             'Never push, never rewrite pushed history and never open pull requests: the humans push and open the pull request through Argos.',
@@ -770,7 +770,7 @@ class TaskService
     private function deliver(Task $task, array $payload): void
     {
         try {
-            $this->daemon->for($task->workspace)->sendMessage($task->id, $payload);
+            $this->daemon->forTask($task)->sendMessage($task->id, $payload);
 
             return;
         } catch (DaemonTransportException $e) {
@@ -781,6 +781,6 @@ class TaskService
 
         $this->pool->release($task);
         $this->open($task);
-        WorkspaceException::wrapDaemon(fn () => $this->daemon->for($task->workspace)->sendMessage($task->id, $payload));
+        WorkspaceException::wrapDaemon(fn () => $this->daemon->forTask($task)->sendMessage($task->id, $payload));
     }
 }

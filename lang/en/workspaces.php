@@ -608,6 +608,7 @@ return [
     ],
     'errors' => [
         'not_running' => 'The workspace is not running. Start it first.',
+        'task_container' => 'The task\'s container did not start: :message',
         'ticket_linked' => 'This task already has a ticket.',
         'workspace_busy' => 'All :max sessions of this workspace are in use.',
         'task_finished' => 'This task is finished. Start a follow-up task to continue.',

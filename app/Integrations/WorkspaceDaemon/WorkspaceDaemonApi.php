@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Integrations\WorkspaceDaemon;
 
+use App\Integrations\WorkspaceDaemon\Requests\CaptureBaseline;
 use App\Integrations\WorkspaceDaemon\Requests\CheckSetup;
 use App\Integrations\WorkspaceDaemon\Requests\CreateCheckpoint;
 use App\Integrations\WorkspaceDaemon\Requests\GetCheckpointDiff;
@@ -15,8 +16,10 @@ use App\Integrations\WorkspaceDaemon\Requests\GitChanges;
 use App\Integrations\WorkspaceDaemon\Requests\GitCommit;
 use App\Integrations\WorkspaceDaemon\Requests\GitDiff;
 use App\Integrations\WorkspaceDaemon\Requests\GitFetch;
+use App\Integrations\WorkspaceDaemon\Requests\GitFetchWorktree;
 use App\Integrations\WorkspaceDaemon\Requests\GitPush;
 use App\Integrations\WorkspaceDaemon\Requests\GitStatus;
+use App\Integrations\WorkspaceDaemon\Requests\ImportBackup;
 use App\Integrations\WorkspaceDaemon\Requests\InitWorkspace;
 use App\Integrations\WorkspaceDaemon\Requests\InterruptTask;
 use App\Integrations\WorkspaceDaemon\Requests\ListFiles;
@@ -153,9 +156,19 @@ class WorkspaceDaemonApi implements WorkspaceDaemonTransport
         return ['diff' => (string) ($result['diff'] ?? ''), 'truncated' => (bool) ($result['truncated'] ?? false)];
     }
 
-    public function gitFetch(): void
+    public function gitFetch(?string $worktree = null): void
     {
-        $this->call(new GitFetch);
+        $this->call($worktree === null ? new GitFetch : new GitFetchWorktree($worktree));
+    }
+
+    public function captureBaseline(string $commit): void
+    {
+        $this->call(new CaptureBaseline(['commit' => $commit]));
+    }
+
+    public function importBackup(string $worktree): void
+    {
+        $this->call(new ImportBackup($worktree));
     }
 
     public function gitCommit(string $worktree, string $subject, string $body, array $author): ?array

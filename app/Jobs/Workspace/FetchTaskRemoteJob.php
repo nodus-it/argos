@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Jobs\Workspace;
 
-use App\Models\Workspace;
+use App\Models\Task;
 use App\Services\Workspace\WorkspaceDaemonClient;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
-/** `git fetch` in the workspace's main clone, off the request path. */
-class FetchWorkspaceRemoteJob implements ShouldQueue
+/** `git fetch` in the task's clone, off the request path. */
+class FetchTaskRemoteJob implements ShouldQueue
 {
     use Queueable;
 
@@ -19,17 +19,17 @@ class FetchWorkspaceRemoteJob implements ShouldQueue
 
     public int $timeout = 120;
 
-    public function __construct(public readonly string $workspaceId) {}
+    public function __construct(public readonly string $taskId) {}
 
     public function handle(WorkspaceDaemonClient $daemon): void
     {
-        $workspace = Workspace::query()->find($this->workspaceId);
-        if ($workspace === null) {
+        $task = Task::query()->with('workspace')->find($this->taskId);
+        if ($task === null) {
             return;
         }
 
         try {
-            $daemon->for($workspace, 90)->gitFetch();
+            $daemon->forTask($task, 90, start: false)->gitFetch($task->slug);
         } catch (Throwable) {
             // Offline remote: the diff uses what the clone has.
         }

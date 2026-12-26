@@ -278,7 +278,7 @@ class TaskActionsTest extends TestCase
 
                 return null;
             });
-            $mock->shouldReceive('for')->andReturn($api);
+            $mock->shouldReceive('forTask')->andReturn($api);
         });
 
         app(TaskService::class)->discard($task->fresh(), $this->ada);

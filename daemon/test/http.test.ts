@@ -298,7 +298,7 @@ describe('daemon HTTP API', () => {
         // .env is new in the worktree; commit it, then nothing is left.
         const commit = await app.inject({ method: 'POST', url: '/worktrees/fix-login/git/commit', headers: auth, payload: { subject: 'feat: x', author: { name: 'A', email: 'a@b' } } });
         expect(commit.statusCode).toBe(201);
-        expect(git(['log', '-1', '--format=%s', 'argos/fix-login'], ws.layout.mainDir).trim()).toBe('feat: x');
+        expect(git(['log', '-1', '--format=%s', 'argos/fix-login'], join(ws.layout.tasksDir, 'fix-login')).trim()).toBe('feat: x');
         const empty = await app.inject({ method: 'POST', url: '/worktrees/fix-login/git/commit', headers: auth, payload: { subject: 'feat: y', author: { name: 'A', email: 'a@b' } } });
         expect(empty.statusCode).toBe(409);
         expect(empty.json().error.code).toBe('no_changes');

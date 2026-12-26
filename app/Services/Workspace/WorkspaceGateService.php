@@ -56,7 +56,7 @@ class WorkspaceGateService
         if (($locked = app(WorkspaceSetupService::class)->lockReason($workspace, $task)) !== null) {
             throw new WorkspaceException($locked);
         }
-        $active = $this->active($workspace);
+        $active = $this->active($task);
         if ($active !== null) {
             throw WorkspaceException::translated('workspaces.gates.already_running');
         }
@@ -73,7 +73,7 @@ class WorkspaceGateService
         ]);
 
         try {
-            $this->daemon->for($workspace)->runGates($task->slug, $run->id, $task->base_commit, $only);
+            $this->daemon->forTask($task)->runGates($task->slug, $run->id, $task->base_commit, $only);
         } catch (DaemonTransportException $e) {
             $run->forceFill(['status' => GateRunStatus::Error, 'message' => $e->getMessage(), 'finished_at' => now()])->save();
 
@@ -95,13 +95,18 @@ class WorkspaceGateService
     }
 
     /**
-     * Apply one workspace-level `gates.*` event (idempotent per run).
+     * Apply one workspace-level `gates.*` event (idempotent per run); from a
+     * task's own daemon only for its own runs.
      *
      * @param  array<string, mixed>  $data
      */
-    public function apply(Workspace $workspace, string $type, array $data): bool
+    public function apply(Workspace $workspace, string $type, array $data, ?Task $only = null): bool
     {
         if ($type === 'gates.baseline') {
+            // Captured in the workspace's container; a task has no say in it.
+            if ($only !== null) {
+                return false;
+            }
             $state = (string) ($data['state'] ?? '');
             if (! in_array($state, self::BASELINE_STATES, true)) {
                 return false;
@@ -112,13 +117,16 @@ class WorkspaceGateService
             return true;
         }
 
-        $run = WorkspaceGateRun::query()->where('workspace_id', $workspace->id)->whereKey((string) ($data['run_id'] ?? ''))->first();
+        $run = WorkspaceGateRun::query()->where('workspace_id', $workspace->id)
+            ->when($only !== null, fn ($q) => $q->where('task_id', $only?->id))
+            ->whereKey((string) ($data['run_id'] ?? ''))->first();
         if ($run === null || ($run->status !== GateRunStatus::Running && $type !== 'gates.started')) {
             return false;
         }
 
         match ($type) {
-            'gates.started' => $run->forceFill(['baseline' => $this->baseline($data) ?? $run->baseline])->save(),
+            // The task's daemon sees finished baselines only; the workspace knows about a running one.
+            'gates.started' => ($data['baseline'] ?? null) === 'missing' ? null : $run->forceFill(['baseline' => $this->baseline($data) ?? $run->baseline])->save(),
             'gates.completed' => $this->complete($run, $data),
             'gates.failed' => $run->forceFill([
                 'status' => GateRunStatus::Error,
@@ -145,7 +153,7 @@ class WorkspaceGateService
             throw WorkspaceException::translated('workspaces.gates.no_prompt');
         }
 
-        $prompt = WorkspaceException::wrapDaemon(fn () => $this->daemon->for($run->workspace)->gateFixPrompt($task->slug, $gate, $run->logRunFor($gate)));
+        $prompt = WorkspaceException::wrapDaemon(fn () => $this->daemon->forTask($task)->gateFixPrompt($task->slug, $gate, $run->logRunFor($gate)));
         if (trim($prompt) === '') {
             throw WorkspaceException::translated('workspaces.gates.no_prompt');
         }
@@ -174,7 +182,7 @@ class WorkspaceGateService
         }
 
         try {
-            $full = $this->daemon->for($workspace)->gateLog($task->slug, $gate, $run->logRunFor($gate));
+            $full = $this->daemon->forTask($task)->gateLog($task->slug, $gate, $run->logRunFor($gate));
         } catch (DaemonTransportException) {
             return ['log' => $tail, 'truncated' => strlen($tail) >= self::TAIL_BYTES, 'complete' => false];
         }
@@ -209,9 +217,9 @@ class WorkspaceGateService
         return ['summary' => $run->passedCount().'/'.count($run->ranGates()), 'failed' => array_values($run->failedGates())];
     }
 
-    private function active(Workspace $workspace): ?WorkspaceGateRun
+    private function active(Task $task): ?WorkspaceGateRun
     {
-        $run = WorkspaceGateRun::query()->where('workspace_id', $workspace->id)->where('status', GateRunStatus::Running->value)->latest('created_at')->first();
+        $run = WorkspaceGateRun::query()->where('task_id', $task->id)->where('status', GateRunStatus::Running->value)->latest('created_at')->first();
         if ($run !== null && $run->created_at->lt(now()->subMinutes(self::STALE_AFTER_MINUTES))) {
             $run->forceFill(['status' => GateRunStatus::Error, 'message' => __('workspaces.gates.lost'), 'finished_at' => now()])->save();
 

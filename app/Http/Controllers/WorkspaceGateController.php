@@ -5,18 +5,22 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Demo;
+use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Workspace\TaskContainers;
 use App\Services\Workspace\WorkspaceAccessTokens;
 use App\Services\Workspace\WorkspaceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * ForwardAuth target for workspace hosts: `code-<slug>.<base>` (the editor —
- * effectively a shell into the container) and `demo-<workspace>-<task>.<base>` (the
+ * ForwardAuth target for workspace hosts: `code-<slug>.<base>` and
+ * `code-<task id>.<base>` (the editors — effectively a shell into the
+ * container) and `demo-<workspace>-<task>.<base>` (the
  * workspace preview). Unlike DemoGateController it checks *membership*, not
  * just a login: the editor needs an operating role (owner/editor), the
  * preview any membership.
@@ -138,7 +142,9 @@ class WorkspaceGateController extends Controller
         }
 
         if (str_starts_with($label, 'code-')) {
-            return [Workspace::query()->where('slug', substr($label, 5))->first(), 'editor'];
+            $workspace = Workspace::query()->where('slug', substr($label, 5))->first();
+
+            return [$workspace ?? $this->taskOfEditor(substr($label, 5))?->workspace, 'editor'];
         }
 
         if (str_starts_with($label, 'demo-')) {
@@ -148,6 +154,17 @@ class WorkspaceGateController extends Controller
         }
 
         return [null, 'view'];
+    }
+
+    /** An editor someone works in keeps the task's container from being stopped. */
+    private function taskOfEditor(string $id): ?Task
+    {
+        $task = Str::isUlid($id) ? Task::query()->with('workspace')->find($id) : null;
+        if ($task !== null) {
+            app(TaskContainers::class)->touch($task);
+        }
+
+        return $task;
     }
 
     /**

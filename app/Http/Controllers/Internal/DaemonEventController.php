@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Internal;
 
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\AuthenticateWorkspaceDaemon;
+use App\Models\Task;
 use App\Models\Workspace;
 use App\Services\Workspace\TaskEventIngestor;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +22,8 @@ class DaemonEventController extends Controller
     {
         /** @var Workspace $workspace */
         $workspace = $request->attributes->get(AuthenticateWorkspaceDaemon::ATTRIBUTE);
+        /** @var Task|null $task */
+        $task = $request->attributes->get(AuthenticateWorkspaceDaemon::TASK_ATTRIBUTE);
 
         $validated = $request->validate([
             'batch_id' => ['required', 'string', 'max:64'],
@@ -34,6 +37,6 @@ class DaemonEventController extends Controller
         /** @var list<array<string, mixed>> $events */
         $events = array_values($validated['events']);
 
-        return response()->json(['acks' => (object) $ingestor->ingest($workspace, $events)]);
+        return response()->json(['acks' => (object) $ingestor->ingest($workspace, $events, $task)]);
     }
 }

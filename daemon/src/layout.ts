@@ -7,9 +7,14 @@ import { CodedError } from './errors.js';
  * Where things live on the workspace volume:
  *
  *   /workspace/repo              main clone (default branch, only a base)
- *   /workspace/tasks/<slug>      one git worktree per task
+ *   /workspace/tasks/<slug>      one clone per task
  *   /workspace/.cache            package caches shared by all tasks
  *   /workspace/.argos/baselines  quality-gate baselines per base commit
+ *   /workspace/.argos/outbox/<slug>  what a task hands to the workspace (unpushed work)
+ *
+ * The workspace's own container has everything but `tasks`; a task's
+ * container has its own folder and outbox, and the main clone and the
+ * baselines read-only.
  */
 export interface Layout {
     root: string;
@@ -17,6 +22,7 @@ export interface Layout {
     tasksDir: string;
     cacheDir: string;
     baselinesDir: string;
+    outboxDir: string;
 }
 
 /** Task slugs as Argos names them (also the worktree folder name). */
@@ -29,6 +35,7 @@ export function layoutFor(root: string): Layout {
         tasksDir: join(root, 'tasks'),
         cacheDir: join(root, '.cache'),
         baselinesDir: join(root, '.argos', 'baselines'),
+        outboxDir: join(root, '.argos', 'outbox'),
     };
 }
 

@@ -51,9 +51,10 @@ class TaskEventIngestor
 
     /**
      * @param  list<array<string, mixed>>  $events
+     * @param  Task|null  $only  the task whose own daemon sent them: it speaks for no other
      * @return array<string, int> acks: highest applied seq per task key
      */
-    public function ingest(Workspace $workspace, array $events): array
+    public function ingest(Workspace $workspace, array $events, ?Task $only = null): array
     {
         $byTask = [];
         foreach ($events as $event) {
@@ -66,9 +67,13 @@ class TaskEventIngestor
             usort($taskEvents, fn (array $a, array $b): int => (int) $a['seq'] <=> (int) $b['seq']);
 
             if ($key === self::WORKSPACE_KEY) {
-                $this->ingestWorkspace($workspace, $taskEvents);
+                $this->ingestWorkspace($workspace, $taskEvents, $only);
                 $acks[$key] = (int) end($taskEvents)['seq'];
 
+                continue;
+            }
+
+            if ($only !== null && $key !== $only->id) {
                 continue;
             }
 
@@ -90,13 +95,13 @@ class TaskEventIngestor
      *
      * @param  list<array<string, mixed>>  $events
      */
-    private function ingestWorkspace(Workspace $workspace, array $events): void
+    private function ingestWorkspace(Workspace $workspace, array $events, ?Task $only): void
     {
         $changed = false;
         foreach ($events as $event) {
             $type = (string) ($event['type'] ?? '');
             if (str_starts_with($type, 'gates.')) {
-                $changed = $this->gates->apply($workspace, $type, is_array($event['data'] ?? null) ? $event['data'] : []) || $changed;
+                $changed = $this->gates->apply($workspace, $type, is_array($event['data'] ?? null) ? $event['data'] : [], $only) || $changed;
             }
         }
         if ($changed) {

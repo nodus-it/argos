@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Worker\WorkerSidecarManager;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -65,7 +66,10 @@ class TaskPreparer
         }
 
         try {
-            $this->daemon->for($workspace, 30)->prepareWorktree($task->slug, [
+            $daemon = $this->daemon->forTask($task, 30);
+            // Whether the container restarts meanwhile (see TaskSessionReconciler).
+            Cache::put(self::bootKey($task->id), $daemon->health()['boot_id'] ?? null, now()->addDay());
+            $daemon->prepareWorktree($task->slug, [
                 'task_id' => $task->id,
                 'branch' => (string) $task->branch,
                 'base_branch' => $task->base_branch,
@@ -79,6 +83,12 @@ class TaskPreparer
         }
 
         return true;
+    }
+
+    /** Cache key of the daemon instance that prepares a task. */
+    public static function bootKey(string $taskId): string
+    {
+        return 'argos:prepare-boot:'.$taskId;
     }
 
     /**
@@ -130,9 +140,16 @@ class TaskPreparer
         }
     }
 
-    /** After the ingest committed: let a waiting auto-task go on. */
+    /** After the ingest committed: record the base's known failures and let a waiting auto-task go on. */
     public function afterPrepared(Task $task): void
     {
+        if ($task->base_commit !== null) {
+            try {
+                $this->daemon->for($task->workspace)->captureBaseline($task->base_commit);
+            } catch (DaemonTransportException $e) {
+                Log::channel('argos')->info('Baseline capture not started', ['task' => $task->id, 'error' => $e->getMessage()]);
+            }
+        }
         if ($task->status === TaskStatus::Active && $task->kind === TaskKind::Setup) {
             app(WorkspaceSetupService::class)->begin($task);
         }

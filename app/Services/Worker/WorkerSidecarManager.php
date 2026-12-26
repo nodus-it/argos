@@ -88,6 +88,23 @@ class WorkerSidecarManager
         return new WorkerSidecars($network, $env, $containers);
     }
 
+    /** How to reach the sidecars the workspace started: network and connection env. */
+    public function connection(Workspace $workspace): WorkerSidecars
+    {
+        $services = $workspace->backingServices();
+        if ($services === []) {
+            return new WorkerSidecars;
+        }
+
+        $coordinates = app(BackingServiceResolver::class)->coordinates($workspace);
+        $env = [];
+        foreach ($services as $service) {
+            $env = array_merge($env, $service->connectionEnv($coordinates[$service->value]));
+        }
+
+        return new WorkerSidecars($this->workspaceNetworkName($workspace), $env);
+    }
+
     /** Remove a workspace's sidecar containers; volumes and network stay. */
     public function stopWorkspaceContainers(Workspace $workspace): void
     {

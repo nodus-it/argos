@@ -4,20 +4,24 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Models\Task;
 use App\Models\Workspace;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Authenticates calls from a workspace daemon: the bearer token must be the
- * daemon token of exactly the workspace in the URL. A daemon can therefore
- * only ever act for its own workspace. Requests through the public proxy are
- * refused outright.
+ * Authenticates calls from a daemon: the bearer token must be the one of
+ * exactly the workspace — or, on a task's URL, the task — it names. A daemon
+ * can therefore only ever act for its own workspace, a task's daemon only for
+ * its task. Requests through the public proxy are refused outright.
  */
 class AuthenticateWorkspaceDaemon
 {
     public const ATTRIBUTE = 'argos.workspace';
+
+    /** The task whose daemon calls; missing for the workspace's own daemon. */
+    public const TASK_ATTRIBUTE = 'argos.task';
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -32,11 +36,16 @@ class AuthenticateWorkspaceDaemon
         $workspace = $id === '' ? null : Workspace::query()->find($id);
         $token = (string) $request->bearerToken();
 
-        if ($workspace === null || $token === '' || ! hash_equals($workspace->daemon_token, $token)) {
+        $taskId = $request->route('task');
+        $task = $workspace !== null && is_string($taskId) ? Task::query()->where('workspace_id', $workspace->id)->find($taskId) : null;
+        $expected = is_string($taskId) ? $task?->daemonToken() : $workspace?->daemon_token;
+
+        if ($workspace === null || $token === '' || $expected === null || ! hash_equals($expected, $token)) {
             return response()->json(['error' => ['code' => 'unauthorized', 'message' => 'Invalid daemon token']], 401);
         }
 
         $request->attributes->set(self::ATTRIBUTE, $workspace);
+        $request->attributes->set(self::TASK_ATTRIBUTE, $task);
 
         return $next($request);
     }

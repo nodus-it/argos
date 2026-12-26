@@ -206,7 +206,7 @@ class GateDetailTest extends TestCase
     {
         $this->failedRun();
         $daemon = $this->mock(WorkspaceDaemonClient::class);
-        $daemon->shouldReceive('for->gateLog')->andThrow(new DaemonTransportException('unreachable', 0, 'unreachable'));
+        $daemon->shouldReceive('forTask->gateLog')->andThrow(new DaemonTransportException('unreachable', 0, 'unreachable'));
 
         $this->detail()->call('show', $this->task->id, 'pest')
             ->assertSee('FAILED LoginTest (tail)')
@@ -241,7 +241,7 @@ class GateDetailTest extends TestCase
 
         $this->task->forceFill(['cleaned_at' => null])->save();
         $daemon = $this->mock(WorkspaceDaemonClient::class);
-        $daemon->shouldReceive('for->gateLog')->andThrow(new DaemonTransportException('Unknown worktree', 404, 'unknown_worktree'));
+        $daemon->shouldReceive('forTask->gateLog')->andThrow(new DaemonTransportException('Unknown worktree', 404, 'unknown_worktree'));
         $this->assertSame(['log' => "FAILED LoginTest (tail)\n", 'truncated' => false, 'complete' => false], app(WorkspaceGateService::class)->log($run, $this->task->refresh(), $this->owner, 'pest'));
     }
 
@@ -249,7 +249,7 @@ class GateDetailTest extends TestCase
     {
         $run = $this->failedRun();
         $daemon = $this->mock(WorkspaceDaemonClient::class);
-        $daemon->shouldReceive('for->gateLog')->andReturn(['log' => '', 'truncated' => false]);
+        $daemon->shouldReceive('forTask->gateLog')->andReturn(['log' => '', 'truncated' => false]);
 
         $this->assertSame("FAILED LoginTest (tail)\n", app(WorkspaceGateService::class)->log($run, $this->task, $this->owner, 'pest')['log']);
     }

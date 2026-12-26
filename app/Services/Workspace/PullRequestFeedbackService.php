@@ -109,7 +109,7 @@ class PullRequestFeedbackService
             ->when($commentId !== null, fn ($c) => $c->where('id', $commentId))
             ->reject(fn (array $c): bool => in_array($c['id'], $collected, true));
 
-        $daemon = app(WorkspaceDaemonClient::class)->for($task->workspace, 15);
+        $daemon = app(WorkspaceDaemonClient::class)->forTask($task, 15);
         $files = [];
         $collected = 0;
         foreach ($comments->filter(fn (array $c): bool => $c['path'] !== null && $c['line'] !== null) as $comment) {

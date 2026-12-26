@@ -11,6 +11,7 @@ use App\Enums\TaskState;
 use App\Enums\TaskStatus;
 use App\Enums\WorkspaceRole;
 use App\Enums\WorkspaceStatus;
+use App\Integrations\WorkspaceDaemon\Requests\GetHealth;
 use App\Integrations\WorkspaceDaemon\Requests\PrepareWorktree;
 use App\Integrations\WorkspaceDaemon\Requests\StartTask;
 use App\Jobs\Workspace\AdvanceAutoTaskJob;
@@ -219,7 +220,7 @@ class TaskPreparationTest extends TestCase
     {
         $this->app->forgetInstance(WorkspaceDaemonClient::class);
         $this->app->offsetUnset(WorkspaceDaemonClient::class);
-        Saloon::fake([PrepareWorktree::class => MockResponse::make(['error' => ['code' => 'auth', 'message' => 'fatal: Authentication failed']], 422)]);
+        Saloon::fake([GetHealth::class => MockResponse::make(['boot_id' => 'a', 'tasks' => []]), PrepareWorktree::class => MockResponse::make(['error' => ['code' => 'auth', 'message' => 'fatal: Authentication failed']], 422)]);
         $task = $this->preparingTask();
 
         $this->prepare($task);
@@ -293,7 +294,7 @@ class TaskPreparationTest extends TestCase
         $this->app->forgetInstance(WorkspaceDaemonClient::class);
         $this->app->offsetUnset(WorkspaceDaemonClient::class);
         $body = null;
-        Saloon::fake([PrepareWorktree::class => function (PendingRequest $request) use (&$body) {
+        Saloon::fake([GetHealth::class => MockResponse::make(['boot_id' => 'a', 'tasks' => []]), PrepareWorktree::class => function (PendingRequest $request) use (&$body) {
             $body = (string) $request->body();
 
             return MockResponse::make(['status' => 'preparing'], 202);
@@ -312,7 +313,7 @@ class TaskPreparationTest extends TestCase
         $this->app->forgetInstance(WorkspaceDaemonClient::class);
         $this->app->offsetUnset(WorkspaceDaemonClient::class);
         $url = null;
-        Saloon::fake([PrepareWorktree::class => function (PendingRequest $request) use (&$url) {
+        Saloon::fake([GetHealth::class => MockResponse::make(['boot_id' => 'a', 'tasks' => []]), PrepareWorktree::class => function (PendingRequest $request) use (&$url) {
             $url = $request->getUrl();
 
             return MockResponse::make(['error' => ['code' => 'internal_error', 'message' => 'git worktree add failed']], 500);

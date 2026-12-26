@@ -40,6 +40,11 @@ class FakeWorkspaceDaemon extends WorkspaceDaemonClient implements WorkspaceDaem
         return $daemon;
     }
 
+    public function forTask(Task $task, int $timeoutSeconds = 15, bool $start = true): WorkspaceDaemonTransport
+    {
+        return $this->for($task->workspace, $timeoutSeconds);
+    }
+
     public function health(): array
     {
         return ['version' => 'fake', 'tasks' => []];
@@ -187,6 +192,7 @@ class FakeWorkspaceDaemon extends WorkspaceDaemonClient implements WorkspaceDaem
         self::$prepareOutcome = 'ok';
         self::$prepared = [];
         self::$removed = [];
+        self::$baselines = [];
         self::$diff = null;
         self::$fileContents = [];
         self::$gateOutcome = 'fail';
@@ -286,7 +292,17 @@ class FakeWorkspaceDaemon extends WorkspaceDaemonClient implements WorkspaceDaem
         }, $files);
     }
 
-    public function gitFetch(): void {}
+    public function gitFetch(?string $worktree = null): void {}
+
+    /** @var list<string> Commits whose baseline was asked for. */
+    public static array $baselines = [];
+
+    public function captureBaseline(string $commit): void
+    {
+        self::$baselines[] = $commit;
+    }
+
+    public function importBackup(string $worktree): void {}
 
     public function files(string $worktree, string $query, int $limit = 20): array
     {

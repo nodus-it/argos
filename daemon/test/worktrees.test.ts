@@ -1,9 +1,9 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cacheEnv, layoutFor, saveTaskEnv, taskEnv, taskEnvFile, worktreeDir } from '../src/layout.js';
-import { prepareWorktree, removeWorktree, setupRunner, writeEnv } from '../src/worktrees.js';
+import { adoptWorktree, importBackup, prepareWorktree, removeWorktree, setupRunner, writeEnv } from '../src/worktrees.js';
 import { commitAll, git, workspaceFixture, type WorkspaceFixture } from './workspaceFixture.js';
 
 describe('task worktrees', () => {
@@ -29,7 +29,46 @@ describe('task worktrees', () => {
         expect(git(['rev-parse', 'HEAD'], prepared.path).trim()).toBe(newMain);
         expect(existsSync(join(prepared.path, 'later.txt'))).toBe(true);
         // Not tracking the base: a push must create the task's own branch.
-        expect(git(['for-each-ref', '--format=%(upstream)', 'refs/heads/argos/fix-login'], ws.layout.mainDir).trim()).toBe('');
+        expect(git(['for-each-ref', '--format=%(upstream)', 'refs/heads/argos/fix-login'], prepared.path).trim()).toBe('');
+    }, 20_000);
+
+    it('gives every task a repository of its own', async () => {
+        const mainRefs = git(['for-each-ref'], ws.layout.mainDir);
+        const { path } = await prepare('fix-login', 'argos/fix-login');
+
+        expect(statSync(join(path, '.git')).isDirectory()).toBe(true);
+        expect(existsSync(join(path, '.git', 'objects', 'info', 'alternates'))).toBe(false);
+        expect(git(['remote', 'get-url', 'origin'], path).trim()).toBe(ws.remote);
+        expect(git(['config', '--local', 'user.name'], path).trim()).toBe('Ada');
+        expect(git(['config', '--local', 'credential.helper'], path).trim()).toBe(join(ws.tmp, 'helper.sh'));
+        expect(git(['for-each-ref'], ws.layout.mainDir)).toBe(mainRefs);
+    }, 20_000);
+
+    it('leaves no half clone behind when the base branch is missing', async () => {
+        await expect(prepareWorktree(ws.layout, { slug: 'fix-login', branch: 'argos/fix-login', baseBranch: 'nope', env: {} })).rejects.toMatchObject({ code: 'branch_not_found' });
+
+        expect((await prepare('fix-login', 'argos/fix-login')).created).toBe(true);
+    }, 20_000);
+
+    it('turns a worktree of the main clone into a clone of its own', async () => {
+        const dir = join(ws.layout.tasksDir, 'old');
+        git(['worktree', 'add', '-q', '-b', 'argos/old', dir, 'origin/main'], ws.layout.mainDir);
+        writeFileSync(join(dir, 'done.txt'), 'committed\n');
+        const head = commitAll(dir, 'local only');
+        git(['update-ref', 'refs/argos/checkpoints/t1/1', head], ws.layout.mainDir);
+        git(['update-ref', 'refs/argos/checkpoints/t2/1', head], ws.layout.mainDir);
+        writeFileSync(join(dir, 'draft.txt'), 'not committed\n');
+
+        expect(await adoptWorktree(ws.layout, 'old', 't1')).toBe(true);
+
+        expect(statSync(join(dir, '.git')).isDirectory()).toBe(true);
+        expect(git(['symbolic-ref', '--short', 'HEAD'], dir).trim()).toBe('argos/old');
+        expect(git(['rev-parse', 'HEAD'], dir).trim()).toBe(head);
+        expect(git(['status', '--porcelain'], dir)).toBe('?? draft.txt\n');
+        expect(git(['for-each-ref', '--format=%(refname)', 'refs/argos'], dir).trim()).toBe('refs/argos/checkpoints/t1/1');
+        // A clone is left alone.
+        expect(await adoptWorktree(ws.layout, 'old', 't1')).toBe(false);
+        expect(await adoptWorktree(ws.layout, 'never-prepared', 't1')).toBe(false);
     }, 20_000);
 
     it('continues a branch that already exists on the remote', async () => {
@@ -61,13 +100,12 @@ describe('task worktrees', () => {
         expect(existsSync(join(again.path, 'README.md'))).toBe(true);
     }, 20_000);
 
-    it('removes the worktree and the local branch but keeps the remote branch', async () => {
+    it('removes the working copy but keeps the remote branch', async () => {
         const prepared = await prepare('existing', 'argos/existing');
 
         await removeWorktree(ws.layout, 'existing');
 
         expect(existsSync(prepared.path)).toBe(false);
-        expect(git(['branch', '--list', 'argos/existing'], ws.layout.mainDir).trim()).toBe('');
         expect(git(['ls-remote', '--heads', ws.remote, 'argos/existing'], ws.tmp).trim()).not.toBe('');
         // Removing twice is harmless.
         await removeWorktree(ws.layout, 'existing');
@@ -84,6 +122,7 @@ describe('task worktrees', () => {
 
         expect(ref).toBe('refs/argos/backup/unsaved');
         expect(existsSync(prepared.path)).toBe(false);
+        await importBackup(ws.layout, 'unsaved');
         expect(git(['show', `${ref}:draft.txt`], ws.layout.mainDir)).toBe('not committed\n');
         expect(git(['show', `${ref}~1:committed.txt`], ws.layout.mainDir)).toBe('local commit\n');
     }, 20_000);
@@ -92,7 +131,7 @@ describe('task worktrees', () => {
         await prepare('pushed', 'argos/pushed');
 
         expect(await removeWorktree(ws.layout, 'pushed')).toBeNull();
-        expect(git(['for-each-ref', 'refs/argos/backup/'], ws.layout.mainDir).trim()).toBe('');
+        await expect(importBackup(ws.layout, 'pushed')).rejects.toMatchObject({ code: 'no_backup' });
     }, 20_000);
 
     it('refuses an uninitialized workspace and invalid slugs', async () => {

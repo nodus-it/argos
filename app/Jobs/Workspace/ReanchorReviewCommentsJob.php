@@ -31,7 +31,7 @@ class ReanchorReviewCommentsJob implements ShouldQueue
             return;
         }
 
-        $api = $daemon->for($task->workspace, 15);
+        $api = $daemon->forTask($task, 15);
         $contents = [];
         foreach ($comments->anchoredPaths($task) as $path) {
             try {

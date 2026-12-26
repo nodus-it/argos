@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Git;
 
-use App\Jobs\Workspace\FetchWorkspaceRemoteJob;
+use App\Jobs\Workspace\FetchTaskRemoteJob;
 use App\Models\Task;
-use App\Models\Workspace;
 use App\Services\Workspace\WorkspaceDaemonClient;
 use Illuminate\Support\Facades\Cache;
 
@@ -27,9 +26,8 @@ class WorkspaceDiffService
     public function summary(Task $task): array
     {
         return Cache::remember('ws-changes:'.$task->id, 2, function () use ($task): array {
-            $workspace = $task->workspace;
-            $api = app(WorkspaceDaemonClient::class)->for($workspace, 30);
-            $this->fetchThrottled($workspace);
+            $api = app(WorkspaceDaemonClient::class)->forTask($task, 30);
+            $this->fetchThrottled($task);
             $status = $api->gitStatus($task->slug);
 
             return [
@@ -54,7 +52,7 @@ class WorkspaceDiffService
     public function fileDiff(Task $task, string $path, string $hash): ?array
     {
         return Cache::remember('ws-file-diff:'.$task->id.':'.sha1($path.'|'.$hash), 600, function () use ($task, $path): ?array {
-            $diff = app(WorkspaceDaemonClient::class)->for($task->workspace, 30)->gitDiff($task->slug, 'origin/'.$task->base_branch, $path);
+            $diff = app(WorkspaceDaemonClient::class)->forTask($task, 30)->gitDiff($task->slug, 'origin/'.$task->base_branch, $path);
 
             return $this->parser->parse($diff['diff'])[0] ?? null;
         });
@@ -64,10 +62,10 @@ class WorkspaceDiffService
      * Keep origin/<base> current without making anyone wait: at most once a
      * minute a background job fetches; the diff uses what is there now.
      */
-    private function fetchThrottled(Workspace $workspace): void
+    private function fetchThrottled(Task $task): void
     {
-        if (Cache::add('ws-fetch:'.$workspace->id, true, self::FETCH_THROTTLE)) {
-            FetchWorkspaceRemoteJob::dispatch($workspace->id);
+        if (Cache::add('ws-fetch:'.$task->id, true, self::FETCH_THROTTLE)) {
+            FetchTaskRemoteJob::dispatch($task->id);
         }
     }
 }

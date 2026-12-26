@@ -186,7 +186,7 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(120)->by($caller instanceof Model ? $caller::class.':'.$caller->getKey() : 'ip:'.$request->ip());
         });
         RateLimiter::for('oauth-registration', fn (Request $request): Limit => Limit::perMinute(20)->by('ip:'.$request->ip()));
-        RateLimiter::for('workspace-daemon', fn (Request $request): Limit => Limit::perMinute(600)->by('ws:'.$request->route('workspace')));
+        RateLimiter::for('workspace-daemon', fn (Request $request): Limit => Limit::perMinute(600)->by('ws:'.$request->route('workspace').':'.$request->route('task')));
 
         // Platform administration (users, worker stacks, OAuth apps, settings,
         // API clients, provider credentials). Redefine for finer roles.

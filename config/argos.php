@@ -168,6 +168,10 @@ return [
         // Stop idle workspaces (container only; volumes stay) after this many
         // minutes without activity and without a busy task.
         'idle_minutes' => (int) $envOr('ARGOS_WORKSPACE_IDLE_MINUTES', 240),
+        // The same for the container of a single task; it starts again when the
+        // task is used. 0 = only with its workspace.
+        'task_idle_minutes' => (int) $envOr('ARGOS_TASK_IDLE_MINUTES', 30),
+        // Limits of each container (the workspace's own and one per task in use).
         'cpus' => (string) $envOr('ARGOS_WORKSPACE_CPUS', '2'),
         'memory' => (string) $envOr('ARGOS_WORKSPACE_MEMORY', '4g'),
         // Process limit per workspace container (fork bombs stay inside).

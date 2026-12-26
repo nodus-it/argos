@@ -396,7 +396,7 @@ class TaskChat extends Component
             return [];
         }
         try {
-            return app(WorkspaceDaemonClient::class)->for($this->workspace(), 5)->files($task->slug, mb_substr($query, 0, 200), 15);
+            return app(WorkspaceDaemonClient::class)->forTask($task, 5)->files($task->slug, mb_substr($query, 0, 200), 15);
         } catch (DaemonTransportException) {
             return [];
         }

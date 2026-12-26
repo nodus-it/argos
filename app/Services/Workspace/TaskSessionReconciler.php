@@ -37,49 +37,42 @@ class TaskSessionReconciler
     ) {}
 
     /**
-     * Compare with the daemon's `/health` answer. Returns how many sessions
-     * were closed.
+     * Compare a task with its container's `/health` answer (null: the
+     * container is gone). Returns whether its session was closed.
      *
-     * @param  array<string, mixed>  $health
+     * @param  array<string, mixed>|null  $health
      */
-    public function reconcile(Workspace $workspace, array $health): int
+    public function reconcile(Task $task, ?array $health): bool
     {
+        if ($task->updated_at->gte(now()->subSeconds(self::GRACE_SECONDS))) {
+            return false;
+        }
+
+        if ($task->status === TaskStatus::Preparing && $task->prepare_error === null) {
+            // A new daemon instance forgot the preparation: start it again
+            // (idempotent, an existing clone is kept).
+            if (($health['boot_id'] ?? null) !== Cache::get(TaskPreparer::bootKey($task->id))) {
+                PrepareTaskJob::dispatch($task->id);
+            }
+
+            return false;
+        }
+
         $known = collect(is_array($health['tasks'] ?? null) ? $health['tasks'] : [])
-            ->filter(fn (mixed $t): bool => is_array($t) && ($t['state'] ?? 'closed') !== 'closed')
-            ->pluck('id')
-            ->all();
+            ->contains(fn (mixed $t): bool => is_array($t) && ($t['id'] ?? null) === $task->id && ($t['state'] ?? 'closed') !== 'closed');
 
-        $lost = Task::query()
-            ->where('workspace_id', $workspace->id)
-            ->where(fn ($q) => $q->where('session_open', true)
-                ->orWhereNotIn('session_status', [SessionStatus::Closed->value, SessionStatus::Error->value]))
-            ->whereNotIn('id', $known)
-            ->where('updated_at', '<', now()->subSeconds(self::GRACE_SECONDS))
-            ->pluck('id');
-
-        $closed = $this->closeAll($workspace, $lost->all());
-        $this->restartCutPreparations($workspace, $health);
-
-        return $closed;
+        return ! $known && $this->closeAll($task->workspace_id, [$task->id]) > 0;
     }
 
-    /**
-     * The workspace container (re)started: no session survived it. Called
-     * by the boot right after the daemon answered.
-     *
-     * @param  array<string, mixed>  $health
-     */
-    public function afterBoot(Workspace $workspace, array $health): void
+    /** The workspace (re)started: no session survived it. */
+    public function afterBoot(Workspace $workspace): void
     {
         $open = Task::query()
             ->where('workspace_id', $workspace->id)
             ->where(fn ($q) => $q->where('session_open', true)
                 ->orWhereNotIn('session_status', [SessionStatus::Closed->value, SessionStatus::Error->value]))
             ->pluck('id');
-        $this->closeAll($workspace, $open->all());
-        if (is_string($health['boot_id'] ?? null)) {
-            Cache::forever($this->bootKey($workspace), $health['boot_id']);
-        }
+        $this->closeAll($workspace->id, $open->all());
     }
 
     /**
@@ -96,14 +89,14 @@ class TaskSessionReconciler
     /**
      * @param  list<mixed>  $taskIds
      */
-    private function closeAll(Workspace $workspace, array $taskIds): int
+    private function closeAll(string $workspaceId, array $taskIds): int
     {
         $closed = 0;
         foreach ($taskIds as $id) {
             $closed += $this->closeLost((string) $id) ? 1 : 0;
         }
         if ($closed > 0) {
-            DrainSessionQueueJob::dispatch($workspace->id);
+            DrainSessionQueueJob::dispatch($workspaceId);
         }
 
         return $closed;
@@ -140,32 +133,5 @@ class TaskSessionReconciler
         $this->notifier->summaryChanged($task->workspace, $task);
 
         return true;
-    }
-
-    /**
-     * A new daemon instance forgot the preparations in flight: prepare those
-     * tasks again (preparing is idempotent — an existing worktree is kept).
-     *
-     * @param  array<string, mixed>  $health
-     */
-    private function restartCutPreparations(Workspace $workspace, array $health): void
-    {
-        $boot = $health['boot_id'] ?? null;
-        if (! is_string($boot)) {
-            return;
-        }
-        $previous = Cache::get($this->bootKey($workspace));
-        Cache::forever($this->bootKey($workspace), $boot);
-        if ($previous === null || $previous === $boot) {
-            return;
-        }
-
-        Task::query()->where('workspace_id', $workspace->id)->where('status', TaskStatus::Preparing->value)->pluck('id')
-            ->each(fn (string $id) => PrepareTaskJob::dispatch($id));
-    }
-
-    private function bootKey(Workspace $workspace): string
-    {
-        return 'argos:daemon-boot:'.$workspace->id;
     }
 }

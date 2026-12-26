@@ -36,6 +36,7 @@ class WorkspaceProvisioner
         private readonly TaskService $tasks,
         private readonly TraefikRouter $router,
         private readonly TaskSessionReconciler $sessions,
+        private readonly TaskContainers $taskContainers,
     ) {}
 
     /**
@@ -50,16 +51,18 @@ class WorkspaceProvisioner
             $resolved = $this->images->resolveForWorkspace($workspace, $workspace->setupRef());
             $image = $this->imageBuilder->ensure($resolved)['tag'];
 
+            // They hold the previous image and settings; each starts again when its task is used.
+            $this->taskContainers->stopAll($workspace);
             $this->containers->prepareVolumes($workspace);
             $sidecars = $this->sidecars->startForWorkspace($workspace);
             $this->containers->run($workspace, $image, $sidecars);
-            $health = $this->containers->waitForHealth($workspace);
+            $this->containers->waitForHealth($workspace);
             $this->router->writeCodeRoute($workspace->slug, $workspace->editorToken(), (int) config('argos.workspaces.editor_port', 3000));
 
             $creator = $workspace->creator;
             $this->daemon->for($workspace, 600)->initWorkspace([
                 'repo_url' => $workspace->repo_url,
-                // The main clone; tasks branch off it in their own worktrees.
+                // The main clone; every task clones it into its own folder.
                 'base_branch' => $workspace->default_branch,
                 'git_user_name' => $creator !== null ? $creator->name : 'Argos',
                 'git_user_email' => $creator !== null ? $creator->email : 'argos@localhost',
@@ -79,9 +82,9 @@ class WorkspaceProvisioner
 
         event(new WorkspaceStarted($workspace));
 
-        // A fresh container holds no session: whatever the database still
-        // calls open died with the old one.
-        $this->sessions->afterBoot($workspace, $health);
+        // No session survived the restart: whatever the database still calls
+        // open died with the task containers.
+        $this->sessions->afterBoot($workspace);
         // A drain while the workspace was down skipped every waiting task.
         DrainSessionQueueJob::dispatch($workspace->id);
 
@@ -102,6 +105,7 @@ class WorkspaceProvisioner
                 ->each(fn (Task $task) => $this->tasks->close($task));
 
             app(WorkspacePreviewService::class)->stopAll($workspace->id);
+            $this->taskContainers->stopAll($workspace);
             $this->router->removeCodeRoute($workspace->slug);
             $this->containers->stop($workspace);
             $this->sidecars->stopWorkspaceContainers($workspace);
