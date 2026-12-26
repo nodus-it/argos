@@ -70,6 +70,17 @@ class GitLabGitServiceTest extends TestCase
         Saloon::assertSentCount(3);
     }
 
+    public function test_a_draft_merge_request_carries_the_title_prefix(): void
+    {
+        Saloon::fake([MockResponse::make(['iid' => 3], 201)]);
+
+        (new GitLabGitService('tok'))->createPullRequest('acme', 'widget', 'My MR', '', 'feature', 'main', ['draft' => true]);
+
+        Saloon::assertSent(fn (Request $request): bool => $request instanceof CreateMergeRequest
+            && $request->body()->get('title') === 'Draft: My MR'
+            && $request->body()->get('draft') === null);
+    }
+
     public function test_other_merge_request_errors_fail_at_once(): void
     {
         Sleep::fake();

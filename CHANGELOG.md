@@ -39,7 +39,7 @@ Fixed since the last pre-release:
 
 - The production image ships the MCP server (`/mcp` answered 404), and the PHP images support WebP.
 - A repository token the provider rejects ends the preparation with a readable error instead of restarting forever; expired ticket tokens are marked and reported to the administrators.
-- GitLab: the merge request is retried until the pushed branch is known, and the ticket search finds open issues.
+- GitLab: the merge request is retried until the pushed branch is known, the ticket search finds open issues, and draft merge requests are really drafts.
 - Auto-merge is only offered when the repository access may merge into the base branch; checks the token cannot read are shown as such.
 - The sidebar counts unpushed commits before the first push, and a crashed task setup runs once more.
 

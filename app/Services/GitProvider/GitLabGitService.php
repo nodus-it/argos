@@ -139,6 +139,12 @@ class GitLabGitService implements GitProviderContract
         string $baseBranch,
         array $options = [],
     ): array {
+        // The API ignores a `draft` attribute: the title prefix is the marker.
+        if (($options['draft'] ?? false) === true && preg_match(self::DRAFT_PREFIX, $title) !== 1) {
+            $title = 'Draft: '.$title;
+        }
+        unset($options['draft']);
+
         $request = new CreateMergeRequest($owner, $repo, $title, $body, $headBranch, $baseBranch, $options);
         $response = $this->connector->send($request);
 
