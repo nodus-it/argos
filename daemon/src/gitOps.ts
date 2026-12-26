@@ -45,8 +45,15 @@ export function parseStatus(output: string): GitStatus {
 
 export async function status(dir: string): Promise<GitStatus> {
     const result = await git(['status', '--porcelain=v2', '--branch', '--untracked-files=all'], dir);
+    const parsed = parseStatus(result.stdout);
+    if (!/^# branch\.ab /m.test(result.stdout)) {
+        // Never pushed (or the remote branch is gone): git reports no
+        // ahead count, so count what no remote branch has.
+        const count = await gitUnchecked(['rev-list', '--count', 'HEAD', '--not', '--remotes'], dir);
+        parsed.ahead = !count.failed ? Number(count.stdout.trim()) : 0;
+    }
 
-    return parseStatus(result.stdout);
+    return parsed;
 }
 
 /**

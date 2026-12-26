@@ -39,6 +39,18 @@ describe('git operations', () => {
         expect(result.files).toEqual(expect.arrayContaining([{ path: 'README.md', status: 'M' }, { path: 'new.txt', status: '?' }]));
     });
 
+    it('counts commits no remote has before the first push', async () => {
+        expect((await status(work)).ahead).toBe(0);
+        writeFileSync(join(work, 'a.txt'), 'a\n');
+        run([...id, 'add', '.'], work);
+        run([...id, 'commit', '-m', 'a'], work);
+
+        const result = await status(work);
+
+        expect(result.upstream).toBeNull();
+        expect(result.ahead).toBe(1);
+    });
+
     it('parses ahead/behind from porcelain v2', () => {
         const parsed = parseStatus('# branch.oid abc\n# branch.head ws/x\n# branch.upstream origin/ws/x\n# branch.ab +2 -1\n');
         expect(parsed).toMatchObject({ branch: 'ws/x', upstream: 'origin/ws/x', ahead: 2, behind: 1, dirty: false });
