@@ -20,6 +20,7 @@ RUN set -eux; \
         libpng-dev \
         libfreetype6-dev \
         libjpeg-dev \
+        libwebp-dev \
         libonig-dev \
         libxml2-dev \
         libsqlite3-dev \
@@ -52,7 +53,7 @@ RUN set -eux; \
 # PHP extensions (OPcache is built into PHP 8.5 — nothing to install)
 RUN set -eux; \
     docker-php-ext-configure intl; \
-    docker-php-ext-configure gd --with-freetype --with-jpeg; \
+    docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
     docker-php-ext-install -j"$(nproc)" \
         intl \
         pdo_mysql \
