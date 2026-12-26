@@ -41,6 +41,15 @@ class GitLabIssueTrackerTest extends TestCase
         });
     }
 
+    public function test_open_issues_are_asked_for_in_gitlabs_words(): void
+    {
+        Saloon::fake([ListIssues::class => MockResponse::make([['iid' => 1, 'title' => 'One']])]);
+
+        (new GitLabIssueTracker('glpat-tok'))->listIssues('acme', 'widget', ['state' => 'open']);
+
+        Saloon::assertSent(fn (Request $request): bool => $request instanceof ListIssues && $request->query()->get('state') === 'opened');
+    }
+
     public function test_list_references_maps_path_with_namespace_to_ref_options(): void
     {
         Saloon::fake([

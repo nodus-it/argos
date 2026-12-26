@@ -103,6 +103,8 @@ class TaskChat extends Component
 
     public string $newIssueQuery = '';
 
+    private ?string $issueError = null;
+
     public string $newBaseBranch = '';
 
     /** The pull request merges itself once the pipeline is green. */
@@ -195,7 +197,11 @@ class TaskChat extends Component
      */
     private function issueOptions(string $query, int $limit = 8): array
     {
-        return app(WorkspaceIssueService::class)->search($this->workspace(), $query, $limit);
+        $issues = app(WorkspaceIssueService::class);
+        $options = $issues->search($this->workspace(), $query, $limit);
+        $this->issueError = $issues->searchError;
+
+        return $options;
     }
 
     /** Keep the header's switcher — and the address bar — on the task shown here. */
@@ -735,6 +741,7 @@ class TaskChat extends Component
             'refreshModels' => $workspace->status === WorkspaceStatus::Running && $this->modelAgents()->contains(fn (AgentCredential $agent): bool => app(ModelCatalog::class)->isStale($agent)),
             'issuesEnabled' => $this->creating && app(WorkspaceIssueService::class)->bindingFor($workspace) !== null,
             'issueResults' => $this->creating && $this->newIssueQuery !== '' ? $this->issueOptions($this->newIssueQuery) : [],
+            'issueError' => $this->issueError,
             'chosenIssue' => $this->creating && $this->newIssue !== null ? ($this->issueOptions($this->newIssue, 200)[$this->newIssue] ?? '#'.$this->newIssue) : null,
             'busy' => $task !== null && $task->session_status->isBusy(),
             'user' => $this->user(),

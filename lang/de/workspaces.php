@@ -479,6 +479,7 @@ return [
     'task' => [
         'archive_confirm' => '„:title“ archivieren? Du findest die Aufgabe danach im Switcher unter Archiv.',
         'ticket' => 'Ticket (optional)',
+        'ticket_search_failed' => 'Die Issues konnten nicht geladen werden: :message',
         'ticket_search' => 'Issues nach Titel oder Nummer suchen …',
         'ticket_none' => 'Kein offenes Issue passt.',
         'ticket_clear' => 'Ticket entfernen',

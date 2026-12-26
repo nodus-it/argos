@@ -52,9 +52,9 @@ class GitLabIssueTracker implements IssueTrackerContract
         // Only forward `state` to the API; labels are filtered locally (OR
         // semantics) by IssueIngestService. GitLab's `labels` param is AND-only
         // and expects a comma string, not the filter array.
-        $state = isset($filters['state']) && is_string($filters['state']) && $filters['state'] !== ''
-            ? $filters['state']
-            : 'opened';
+        $state = isset($filters['state']) && is_string($filters['state']) ? $filters['state'] : '';
+        // Callers say `open` for every provider; GitLab answers 400 to it.
+        $state = in_array($state, ['', 'open'], true) ? 'opened' : $state;
 
         $issues = [];
         $page = null;

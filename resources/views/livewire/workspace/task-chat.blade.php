@@ -148,6 +148,8 @@
                                             <li><button type="button" role="option" wire:click="chooseIssue(@js((string) $number))">{{ $label }}</button></li>
                                         @endforeach
                                     </ul>
+                                @elseif ($issueError !== null)
+                                    <small class="t-err">{{ __('workspaces.task.ticket_search_failed', ['message' => $issueError]) }}</small>
                                 @elseif ($newIssueQuery !== '')
                                     <small class="muted">{{ __('workspaces.task.ticket_none') }}</small>
                                 @endif

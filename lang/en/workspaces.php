@@ -479,6 +479,7 @@ return [
     'task' => [
         'archive_confirm' => 'Archive “:title”? You find it again under Archive in the switcher.',
         'ticket' => 'Ticket (optional)',
+        'ticket_search_failed' => 'The issues could not be loaded: :message',
         'ticket_search' => 'Search issues by title or number …',
         'ticket_none' => 'No open issue matches.',
         'ticket_clear' => 'Remove ticket',

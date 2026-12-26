@@ -32,6 +32,9 @@ class WorkspaceIssueService
 
     private const BODY_LIMIT = 20_000;
 
+    /** Why the last search() came back empty although it should not: the tracker's error. */
+    public ?string $searchError = null;
+
     public function __construct(
         private readonly IssueTrackerRegistry $registry,
         private readonly UntrustedInput $untrusted,
@@ -58,6 +61,7 @@ class WorkspaceIssueService
      */
     public function search(Workspace $workspace, string $query, int $limit = 30): array
     {
+        $this->searchError = null;
         $binding = $this->bindingFor($workspace);
         if ($binding === null) {
             return [];
@@ -74,6 +78,7 @@ class WorkspaceIssueService
             });
         } catch (Throwable $e) {
             Log::channel('argos')->info('Workspace issue search failed', ['binding' => $binding->id, 'error' => $e->getMessage()]);
+            $this->searchError = Str::limit($e->getMessage(), 200);
 
             return [];
         }
