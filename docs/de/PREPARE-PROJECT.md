@@ -226,6 +226,8 @@ Limit an Fix-Runden.
 | **Migrations-Syntax** | neue Dateien unter `database/migrations/` | ja — `php -l` auf jeder neuen Migration |
 | **Debug-Code** | Nicht-Test-PHP-Dateien geändert | ja — `dd()`, `dump()`, `ray()`, `var_dump()`, `ddd()` werden abgelehnt |
 | **Test-Präsenz** | neue Dateien unter `app/` | nein — nur eine Warnung |
+| **compose** | eine `compose.y(a)ml` oder `docker-compose.y(a)ml` existiert, höchstens drei Ordner tief | ja — jeder Stack muss gültig sein |
+| eigene | ein Skript in `.argos/gates/` | ja — außer es endet mit `0` |
 
 - **Baseline pro Basis-Commit.** Argos hält einmal fest, welche Tests und
   PHPStan-Fehler auf dem Basis-Commit bereits scheitern; nur Fehler, die eine
@@ -237,6 +239,26 @@ Limit an Fix-Runden.
 Also: Deine Test-Suite muss im Worktree **laufen** (offline; SQLite/in-memory
 oder die Backing-Services), Pint-Altlasten sind in Ordnung, und eine
 `phpstan-baseline.neon` beschränkt PHPStan auf neue Probleme.
+
+Das **compose**-Gate validiert jeden Stack mit `docker-compose config`.
+Variablen und Env-Dateien bleiben unaufgelöst, Images werden nicht gebaut und
+nichts wird gestartet: Aufgaben haben keinen Zugriff auf Docker.
+
+#### Eigene Gates
+
+Jedes `.argos/gates/<name>.sh` im Repository ist ein Gate. Es läuft mit `bash`
+im obersten Ordner der Aufgabe, besteht mit Exit-Code `0`, und seine Ausgabe
+ist das Log. Das Zeitlimit beträgt 15 Minuten.
+
+```bash
+# .argos/gates/yaml-lint.sh
+npx --yes yaml-lint '**/*.yml'
+```
+
+Namen bestehen aus `a-z`, `-` und `_` (höchstens 32 Zeichen) und dürfen nicht
+wie ein eingebautes Gate heißen; sonst schlägt das Gate *project gates* fehl und
+sagt das. Eine Baseline gibt es nicht: Eine Prüfung, die schon auf dem
+Basis-Branch fehlschlägt, schlägt in jeder Aufgabe fehl.
 
 ### Backing-Services (MySQL / Redis)
 

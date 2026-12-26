@@ -5,13 +5,14 @@ A task
 
 - belongs to one person, its **owner**, and runs on the owner's Claude
   subscription — also when collaborators write,
-- has its **own branch** (from the workspace's branch pattern), its own git
-  **worktree** at `/workspace/tasks/<slug>`, its **own database** (and Redis
+- has its **own branch** (from the workspace's branch pattern), its own
+  **container** with a clone at `/workspace/tasks/<slug>` (below: its
+  worktree), its **own database** (and Redis
   prefix) when the workspace has those services, its own **preview** on demand
   and its own **pull request**,
 - can be linked to exactly one [ticket](TICKETS.md).
 
-Tasks of a workspace share the container but not their files: what Claude
+Tasks of a workspace do not share files: what Claude
 changes in one task does not show up in another.
 
 ## Contents
@@ -63,7 +64,7 @@ A new task starts in the state **Preparing**; the chat shows the progress:
 
 1. Argos creates the task's database `task_<slug>` on the workspace's MySQL
    sidecar (if MySQL is enabled).
-2. The daemon fetches the main clone and adds the worktree: on the remote
+2. The task's container starts and gets its clone from the main clone: on the remote
    branch if it already exists (a task picked up again), otherwise on the
    freshly fetched base branch.
 3. It writes the task's values into the worktree's `.env` — starting from
@@ -313,8 +314,9 @@ only moved. If the commented lines themselves changed, it becomes
 
 **Check gates** (action bar, *Check all* in the sidebar or `/gates`) runs the quality gates in the task's worktree: Artisan boot, Pint on
 changed files, Pest/PHPUnit, PHPStan, migration syntax, debug calls and test
-presence. They are made for PHP/Laravel projects; on other stacks the gates
-are skipped.
+presence. They are made for PHP/Laravel projects; on other stacks they are
+skipped. Any repository can add [gates of its own](PREPARE-PROJECT.md#gates-of-your-own),
+and Docker Compose stacks are validated.
 
 - **Baseline per base commit:** Argos records once which tests and PHPStan
   errors already fail on the base commit; every task on that commit shares it,

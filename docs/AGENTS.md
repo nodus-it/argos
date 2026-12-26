@@ -27,8 +27,8 @@ the daemon source to follow it.
 
 An **agent** is the combination of a coding model and the command-line tool
 that drives it. The CLI is installed into the worker image (the base of every
-workspace image); inside the running workspace, the workspace daemon hosts the
-agent's sessions — one per task, in the task's worktree.
+workspace image); inside each task's container, the workspace daemon hosts the
+agent's session.
 
 | Agent | Identifier | CLI | Distribution |
 |---|---|---|---|

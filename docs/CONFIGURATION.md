@@ -147,9 +147,9 @@ this host (and the Traefik + `argos_edge` preview infra).
 
 ## Workspaces
 
-Interactive workspaces (see [Workspaces](WORKSPACES.md)): one long-lived
-container per workspace running the workspace daemon and OpenVSCode Server on
-the internal `argos_ws` network. The editor is served at
+Interactive workspaces (see [Workspaces](WORKSPACES.md)): one container
+per workspace and one per active task, running the workspace daemon and
+OpenVSCode Server on the `argos_ws` network. The editor is served at
 `code-<workspace>.<base_domain>`, a task's preview at
 `demo-<workspace>-<task>.<base_domain>`. Per-workspace limits (parallel
 sessions and previews, CPU, memory, cleanup) are set in the workspace settings
@@ -160,8 +160,9 @@ sessions and previews, CPU, memory, cleanup) are set in the workspace settings
 | `ARGOS_WORKSPACE_COLLABORATION` | `true` | Whether workspaces may have members besides their creator and tasks collaborators. Backs the `workspace-collaboration` gate. |
 | `ARGOS_WORKSPACE_MAX_ACTIVE` | `5` | Workspace containers running at the same time. Starting beyond it is refused — running workspaces are never evicted. `0` disables the cap. |
 | `ARGOS_WORKSPACE_IDLE_MINUTES` | `240` | Stop a running workspace after this many minutes without activity (never while a task is being prepared, queued, working, waiting for a decision or running automatically). `0` disables. |
-| `ARGOS_WORKSPACE_CPUS` | `2` | Default CPU limit per workspace container (a workspace can set its own). |
-| `ARGOS_WORKSPACE_MEMORY` | `4g` | Default memory limit per workspace container (a workspace can set its own). |
+| `ARGOS_TASK_IDLE_MINUTES` | `30` | Remove a task's container after this many minutes without use; the next use starts it again. |
+| `ARGOS_WORKSPACE_CPUS` | `2` | Default CPU limit per container, workspace and task alike (a workspace can set its own). |
+| `ARGOS_WORKSPACE_MEMORY` | `4g` | Default memory limit per container, workspace and task alike (a workspace can set its own). |
 | `ARGOS_INTERNAL_URL` | `http://nginx` | Base URL the workspace daemon uses to reach the manager on `argos_ws`. |
 | `ARGOS_WORKSPACE_NETWORK` | `argos_ws` | Docker network shared by the manager and workspace containers. |
 | `ARGOS_WORKSPACE_GATE_URL` | `http://nginx:80/_argos/workspace-gate` | forwardAuth target Traefik calls for `code-*` and `demo-*` hosts (membership check). |

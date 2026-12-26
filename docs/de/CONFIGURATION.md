@@ -152,9 +152,9 @@ Traefik- + `argos_edge`-Preview-Infrastruktur).
 
 ## Workspaces
 
-Interaktive Workspaces (siehe [Workspaces](WORKSPACES.md)): ein langlebiger
-Container pro Workspace mit Workspace-Daemon und OpenVSCode Server im internen
-Netz `argos_ws`. Der Editor liegt unter `code-<workspace>.<base_domain>`, die
+Interaktive Workspaces (siehe [Workspaces](WORKSPACES.md)): ein Container
+pro Workspace und einer pro aktiver Aufgabe, mit Workspace-Daemon und
+OpenVSCode Server im Netz `argos_ws`. Der Editor liegt unter `code-<workspace>.<base_domain>`, die
 Preview einer Aufgabe unter `demo-<workspace>-<task>.<base_domain>`. Limits pro
 Workspace (parallele Sessions und Previews, CPU, Speicher, Aufräumen) legst du
 in den Workspace-Einstellungen fest (siehe
@@ -165,8 +165,9 @@ in den Workspace-Einstellungen fest (siehe
 | `ARGOS_WORKSPACE_COLLABORATION` | `true` | Ob Workspaces außer der Person, die sie angelegt hat, weitere Mitglieder und Aufgaben weitere Mitwirkende haben dürfen. Steht hinter dem Gate `workspace-collaboration`. |
 | `ARGOS_WORKSPACE_MAX_ACTIVE` | `5` | Gleichzeitig laufende Workspace-Container. Ein Start darüber hinaus wird abgelehnt — laufende Workspaces werden nie verdrängt. `0` hebt das Limit auf. |
 | `ARGOS_WORKSPACE_IDLE_MINUTES` | `240` | Einen laufenden Workspace nach so vielen Minuten ohne Aktivität stoppen (nie, solange eine Aufgabe vorbereitet wird, in der Warteschlange steht, arbeitet, auf eine Entscheidung wartet oder automatisch läuft). `0` deaktiviert. |
-| `ARGOS_WORKSPACE_CPUS` | `2` | Standard-CPU-Limit pro Workspace-Container (ein Workspace kann ein eigenes setzen). |
-| `ARGOS_WORKSPACE_MEMORY` | `4g` | Standard-Speicherlimit pro Workspace-Container (ein Workspace kann ein eigenes setzen). |
+| `ARGOS_TASK_IDLE_MINUTES` | `30` | Den Container einer Aufgabe nach so vielen Minuten ohne Nutzung entfernen; die nächste Nutzung startet ihn wieder. |
+| `ARGOS_WORKSPACE_CPUS` | `2` | Standard-CPU-Limit pro Container, für Workspace und Aufgabe gleich (ein Workspace kann ein eigenes setzen). |
+| `ARGOS_WORKSPACE_MEMORY` | `4g` | Standard-Speicherlimit pro Container, für Workspace und Aufgabe gleich (ein Workspace kann ein eigenes setzen). |
 | `ARGOS_INTERNAL_URL` | `http://nginx` | Basis-URL, über die der Workspace-Daemon den Manager im Netz `argos_ws` erreicht. |
 | `ARGOS_WORKSPACE_NETWORK` | `argos_ws` | Docker-Netz, das Manager und Workspace-Container teilen. |
 | `ARGOS_WORKSPACE_GATE_URL` | `http://nginx:80/_argos/workspace-gate` | forwardAuth-Ziel, das Traefik für `code-*`- und `demo-*`-Hosts aufruft (Mitgliedschaftsprüfung). |

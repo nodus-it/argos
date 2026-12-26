@@ -4,8 +4,7 @@ Ein **Workspace** ist ein Projekt in Argos: ein Repository mit allem, was es
 zum Laufen braucht — Default-Branch, Branch-Muster, Stack, Backing Services
 (MySQL / Redis), Umgebungs-Secrets, Composer-Registries, Live-Preview,
 Grenzen, Automatik-Standardwerte, Issue-Tracker-Integrationen, API-Tokens und
-Mitglieder. Er läuft in **einem Container**, der das Repository, den Editor
-und die Claude-Sessions all seiner [Aufgaben](TASKS.md) enthält.
+Mitglieder. Jede seiner [Aufgaben](TASKS.md) läuft in einem eigenen Container.
 
 Jede Unterhaltung mit Claude in einem Workspace ist eine **Aufgabe** mit
 eigenem Besitz, eigenem Branch, eigener Arbeitskopie, Datenbank, Preview und
@@ -203,16 +202,22 @@ schmaler als etwa 1100px wird die Seitenleiste zur Schublade.
 
 ## Der Container
 
-Jeder Workspace läuft in einem Container mit:
+Ein laufender Workspace besteht aus:
 
-- dem **Haupt-Klon** unter `/workspace/repo` (detached auf dem
-  Default-Branch, nur eine Basis — niemand arbeitet darin),
-- einem **Git-Worktree pro Aufgabe** unter `/workspace/tasks/<slug>`,
+- dem **Workspace-Container** mit dem **Haupt-Klon** unter `/workspace/repo`
+  (detached auf dem Default-Branch, nur eine Basis — niemand arbeitet darin),
+- einem **Container pro aktiver Aufgabe** mit dem eigenen Klon der Aufgabe
+  unter `/workspace/tasks/<slug>`, ihrer Claude-Session, OpenVSCode Server und
+  dem Workspace-Daemon,
 - gemeinsamen Composer- und npm-Caches,
 - den in den Einstellungen aktivierten **Backing Services** als Sidecars in
   einem privaten Netz: eine MySQL-Datenbank **pro Aufgabe** (`task_<slug>`)
-  und ein Redis-Key-Präfix pro Aufgabe (`<slug>_`),
-- OpenVSCode Server und dem Workspace-Daemon.
+  und ein Redis-Key-Präfix pro Aufgabe (`<slug>_`).
+
+Die folgenden Status gelten für den Workspace. Der Container einer Aufgabe
+startet von selbst, sobald etwas die Aufgabe braucht, und wird nach
+`ARGOS_TASK_IDLE_MINUTES` ohne Nutzung entfernt; Dateien, Datenbank und
+Unterhaltung bleiben.
 
 | Status | Bedeutung |
 |---|---|
@@ -240,9 +245,9 @@ Jeder Workspace läuft in einem Container mit:
   Nachrichten warten in der
   [Session-Warteschlange](TASKS.md#session-warteschlange). *Parallele Previews*
   (Standard 3) — eine weitere stoppt die älteste. CPU und Arbeitsspeicher
-  gelten ab dem nächsten Container-Start (leer: `ARGOS_WORKSPACE_CPUS` /
+  gelten **für jeden Container** ab seinem nächsten Start (leer: `ARGOS_WORKSPACE_CPUS` /
   `ARGOS_WORKSPACE_MEMORY`).
-- **Neustarts:** Sessions leben im Container. Startet er (oder sein Daemon)
+- **Neustarts:** Eine Session lebt im Container ihrer Aufgabe. Startet er (oder sein Daemon)
   neu, schließt Argos die Sessions innerhalb von etwa einer Minute: Ein
   laufender Turn endet mit einem Hinweis, offene Entscheidungen verfallen, und
   Nachrichten, die Claude noch nicht gelesen hatte, werden als *Nicht
@@ -274,12 +279,16 @@ Commits, die nie gepusht wurden, gehen verloren.
 - Der Repository-Token erreicht git über einen Credential-Helper und wird nie
   ins Repository geschrieben. Claude ist angewiesen, nicht zu pushen, kann es
   technisch aber.
-- **Aufgaben sind nicht voneinander isoliert.** Claudes Datei-Werkzeuge
-  arbeiten nur innerhalb des Worktrees der Aufgabe (und `/tmp`) frei;
-  außerhalb fragen sie nach Freigabe, in automatischen Aufgaben werden sie
-  abgelehnt. Shell-Befehle werden nicht geprüft. Alle Aufgaben teilen sich
-  einen Container, ein Workspace ist also ein Vertrauensraum, keine
-  Sicherheitsgrenze.
+- **Aufgaben sehen die Dateien anderer Aufgaben nicht.** Der Container einer
+  Aufgabe sieht nur ihren eigenen Klon und ihre Unterhaltung, dazu den
+  Haupt-Klon schreibgeschützt. Gemeinsam sind die MySQL- und Redis-Server, die
+  Secrets des Workspaces, die Paket-Caches und der Repository-Zugang — ein
+  Workspace bleibt ein Vertrauensraum.
+- Claudes Datei-Werkzeuge arbeiten nur innerhalb des Ordners der Aufgabe (und
+  `/tmp`) frei; außerhalb fragen sie nach Freigabe, in automatischen Aufgaben
+  werden sie abgelehnt. Shell-Befehle werden nicht geprüft.
+- Die Container haben unbeschränkten Netzzugang, auch in dein internes Netz,
+  soweit der Docker-Host es erreicht.
 - Der Editor ist faktisch eine Shell in den Container: Nur Admins und
   Mitglieder kommen hinein (auch bei jeder Anfrage geprüft, über ein
   kurzlebiges Ticket, das auf dem Editor-Host gegen ein Cookie getauscht

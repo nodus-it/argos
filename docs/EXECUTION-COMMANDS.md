@@ -40,6 +40,11 @@ agent does. There are two execution contexts:
 
 ### How it is launched
 
+Below is the workspace's own container. Each active task gets another one
+(`argos-task-<id>`, see [The container](WORKSPACES.md#the-container)) from the same
+image and with the same limits; it mounts only the task's folders, and the main
+clone read-only.
+
 The manager prepares three volumes (the checkout, the agent state and the
 package caches) and starts
 one container from the workspace image — the worker image (stack + agent +
@@ -90,7 +95,7 @@ Notes for auditing:
 ### Main clone
 
 On the first start the daemon clones into `/workspace/repo` and leaves it
-detached on the default branch — it is only the base for the task worktrees:
+detached on the default branch — it is only the base for the tasks' clones:
 
 ```
 git ls-remote --heads <repo-url> <default-branch>   # token via the credential helper
@@ -109,10 +114,10 @@ A new task gets its database, worktree and setup steps before Claude starts:
 # manager: the task database on the MySQL sidecar (when MySQL is enabled)
 CREATE DATABASE task_<task>        # on the sidecar, granted to the workspace user
 
-# daemon, in /workspace/repo
+# daemon in the task's container, in /workspace/tasks/<task> (a clone filled from /workspace/repo)
 git fetch --prune origin
-git worktree add -B <branch> /workspace/tasks/<task> origin/<branch>    # branch exists on the remote
-git worktree add --no-track -B <branch> /workspace/tasks/<task> <base commit of origin/<base>>   # otherwise
+git checkout -B <branch> --track origin/<branch>             # branch exists on the remote
+git checkout --no-track -B <branch> <base commit of origin/<base>>   # otherwise
 
 # daemon: .env from .env.example (if missing) + the task's DB_*, REDIS_*, REDIS_PREFIX, CACHE_PREFIX
 #         the same values in .agent/task-env.json (they override the container env in the worktree)
@@ -124,8 +129,8 @@ php artisan key:generate --force --no-interaction      # … when .env has an em
 php artisan migrate --force --no-interaction
 ```
 
-Removing a task (cleanup or delete) runs `git worktree remove --force` and
-`git worktree prune`, deletes the local branch and drops the task database.
+Removing a task (cleanup or delete) removes its container and folder and drops
+the task database.
 
 ### The agent session
 
@@ -140,7 +145,7 @@ edits the worktree; it does **not** push.
 
 Gates run on request (the sidebar, the API, or an automatic task after
 implementing) in the task's worktree. The daemon calls `run-gates.sh`, which
-sources the gate helpers (`worker/lib/quality.sh`). The test and PHPStan
+sources the gate helpers (`worker/lib/quality.sh`, `worker/lib/project_gates.sh`). The test and PHPStan
 **baselines** are captured once per base commit in the main clone, stored under
 `/workspace/.argos/baselines/<commit>/` and copied into every worktree on that
 commit, so only **new** failures block. Each gate is **skipped** when its tool
@@ -155,9 +160,11 @@ or trigger file is absent.
 | 5 | migration syntax | `php -l <new migration file>` | new files under `database/migrations/` | yes |
 | 6 | debug-code | `grep -lE '\bdd\(\|\bdump\(\|\bray\(\|\bvar_dump\(\|\bddd\('` over changed non-test PHP | changed non-test PHP | yes |
 | 7 | test-presence | new `app/` classes checked for a matching `*Test.php` | new files under `app/` | no (warn only) |
+| 8 | compose | `docker-compose config --quiet --no-interpolate --no-env-resolution` per stack | a Compose file exists | yes |
+| 9 | own gates | `bash .argos/gates/<name>.sh` | the script exists | yes |
 
-The gate commands are **fixed** — a project does not configure them; a tool is
-simply "off" when not installed. A failing gate can be sent to the agent as a
+The built-in commands are **fixed**; a tool is simply "off" when not installed.
+A repository adds checks through [gates of its own](PREPARE-PROJECT.md#gates-of-your-own). A failing gate can be sent to the agent as a
 fix prompt; an automatic task does that on its own, up to its fix-round limit.
 
 ### Ship: commit, push, pull request

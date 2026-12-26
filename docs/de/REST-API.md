@@ -73,6 +73,7 @@ Person unter *Handelt als*) antworten Anfragen mit `422` und
 | GET | `/api/v1/workspaces/{workspace}/tasks` | `tasks:read` | Die Aufgaben des Workspaces, zuletzt aktualisierte zuerst (Filter: `origin` = `manual`/`api`/`mcp`/`issue`, `archived=1`, um archivierte einzuschließen; max. 200) |
 | GET | `/api/v1/tasks/{task}` | `tasks:read` | Eine Aufgabe |
 | POST | `/api/v1/workspaces/{workspace}/tasks` | `tasks:write` | [Eine automatische Aufgabe starten](#eine-aufgabe-starten) |
+| POST | `/api/v1/tasks` | `tasks:write` | [Eine Aufgabe über das Repository starten](#eine-aufgabe-uber-das-repository-starten) |
 | POST | `/api/v1/tasks/{task}/messages` | `tasks:write` | In eine Aufgabe schreiben |
 | POST | `/api/v1/tasks/{task}/plan` | `tasks:write` | Einen wartenden Plan entscheiden |
 | POST | `/api/v1/tasks/{task}/pause` | `tasks:write` | Automatik pausieren |
@@ -162,6 +163,7 @@ Eine Aufgabe, wie die API sie zurückgibt:
     "auto_merge": false,
     "gates": { "status": "passed", "results": { "...": "..." } },
     "ticket": { "key": "gitlab-42", "number": "42", "title": "…", "url": "https://…" },
+    "shared_config": { "name": "Company", "commit": "3f2a…" },
     "model": "sonnet",
     "permission_mode": "bypassPermissions",
     "cost_usd": 0.42,
@@ -191,6 +193,7 @@ Eine Aufgabe, wie die API sie zurückgibt:
 | `auto_merge` | Ob das Auto-Merge des Providers eingeschaltet ist (bzw. werden soll) |
 | `gates` | Der letzte Gate-Lauf (`status`, `results` pro Gate) oder `null` |
 | `ticket` | Das verknüpfte [Ticket](TICKETS.md) oder `null` |
+| `shared_config` | Die [gemeinsame Konfiguration](WORKSPACE-SETTINGS.md#gemeinsame-konfiguration) und der Commit, den die Aufgabe nutzt, oder `null` |
 | `auto` | `null` für eine Aufgabe, die niemand automatisch ausführt; sonst der Zustand des Laufs (`queued`, `planning`, `awaiting_plan_approval`, `implementing`, `gating`, `fixing`, `shipping`, `done`, `paused`, `failed`, `budget_exceeded`), seine Meldung, Einstellungen und Zähler |
 
 ### Eine Aufgabe starten
@@ -208,6 +211,8 @@ Aufgabe ab, um sie zu verfolgen.
 | `auto_merge` | nein | `true` schaltet das Auto-Merge des Providers ein, sobald der Pull Request existiert |
 | `issue` | nein | Ticket-Nummer in der GitHub-/GitLab-/Linear-Integration des Workspaces: benennt den Branch danach, verknüpft und meldet zurück |
 | `ticket` | nein | Ein Ticket deines [eigenen Systems](TICKETS.md#eigene-ticket-systeme): `key` und `title` Pflicht, `url` und `body` optional. Nicht mit `issue` kombinierbar. |
+| `config_repository` | nein | Name oder ID einer [gemeinsamen Konfiguration](WORKSPACE-SETTINGS.md#gemeinsame-konfiguration) oder `off` (Standard: Workspace-Einstellung) |
+| `callback_url` | nein | Wohin Statusänderungen gemeldet werden, siehe [Status-Webhook](#status-webhook) |
 | `agent_id` | nein | Einer der nutzbaren Agenten der handelnden Person (Standard: der erste) |
 | `model` | nein | Modell-ID oder Alias (`sonnet`, `opus`, …) |
 | `plan` | nein | `off`, `auto` oder `approve` (Standard: Workspace-Einstellung) |
@@ -222,10 +227,60 @@ curl -X POST https://your-argos-host/api/v1/workspaces/01J.../tasks \
 ```
 
 Ein gestoppter Workspace wird gestartet; die Aufgabe wird vorbereitet
-(Worktree, Datenbank, Setup-Schritte) und läuft dann. Ihr `auto.state` läuft
+(Container, Datenbank, Setup-Schritte) und läuft dann. Ihr `auto.state` läuft
 `queued → planning → (awaiting_plan_approval) → implementing → gating ⇄
 fixing → shipping → done`; sie kann auch mit `failed` oder `budget_exceeded`
 enden oder von einer Person `paused` werden.
+
+### Eine Aufgabe über das Repository starten
+
+`POST /api/v1/tasks` nimmt dieselben Felder plus `repo_url` (Pflicht) und findet
+den Workspace selbst. HTTPS- und SSH-Form, mit oder ohne `.git`, meinen dasselbe
+Repository. Ohne Treffer lautet die Antwort `422` `no_workspace_for_repo`, bei
+mehreren `several_workspaces_for_repo` — dann die ID des Workspaces verwenden.
+
+```bash
+curl -X POST https://your-argos-host/api/v1/tasks \
+  -H "Authorization: Bearer YOUR_TOKEN" -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"repo_url": "https://github.com/acme/app", "prompt": "Add a priority to notes", "callback_url": "https://tracker.example/hooks/4711"}'
+```
+
+### Status-Webhook
+
+Mit `callback_url` schickt Argos bei jeder Statusänderung der Aufgabe JSON per
+POST an diese URL (Header `X-Argos-Event: task.status`):
+
+```json
+{
+  "event": "task.status",
+  "status": "finished",
+  "message": null,
+  "task": {
+    "id": "01J...",
+    "title": "Add a priority to notes",
+    "url": "https://your-argos-host/app/add-a-priority-to-notes",
+    "branch": "argos/add-a-priority-to-notes",
+    "base_branch": "main",
+    "pull_request": { "url": "https://github.com/acme/app/pull/7", "number": 7, "state": "open" }
+  },
+  "sent_at": "2026-01-15T09:30:00+00:00"
+}
+```
+
+| `status` | Bedeutung |
+|---|---|
+| `working` | Wird vorbereitet oder bearbeitet |
+| `waiting` | Ein Mensch muss antworten, freigeben oder übernehmen |
+| `finished` | Die Arbeit ist fertig, mit Pull Request, wenn die Aufgabe einen ausliefert |
+| `failed` | Vorbereitung oder Lauf fehlgeschlagen; `message` nennt den Grund |
+| `closed` | Gemergt oder als erledigt markiert |
+| `cancelled` | Abgebrochen |
+
+Die Nachricht geht ein paar Sekunden nach der Änderung mit dem Status dieses
+Moments hinaus; kurze Zwischenstände können also fehlen. Sie ist nicht signiert:
+Leg ein Geheimnis in die URL, die Argos verschlüsselt speichert und nie
+zurückgibt. Weiterleitungen wird nicht gefolgt.
 
 ### Eine Aufgabe lenken
 
@@ -258,7 +313,7 @@ enden oder von einer Person `paused` werden.
   oder Array).
 - Schreibzugriffe, die asynchrone Arbeit anstoßen, liefern `202`.
 - Fachliche Fehler antworten mit `422`, einer `message` und einem
-  maschinenlesbaren `code`, z. B. `no_actor`, `no_usable_agent`,
+  maschinenlesbaren `code`, z. B. `no_actor`, `no_usable_agent`, `no_workspace_for_repo`,
   `no_plan_waiting`, `capacity` (zu viele laufende Workspaces),
   `no_connected_account` und weitere, benannt nach dem Fehler. Eine
   verweigerte Berechtigung antwortet mit `403` und `"code": "forbidden"`.

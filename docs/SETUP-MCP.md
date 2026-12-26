@@ -87,7 +87,7 @@ possible over MCP (use the UI or the [REST API](REST-API.md#create-a-workspace))
 
 | Tool | What it does |
 | --- | --- |
-| `task_create` | Starts an automatic task in a workspace: plan (per `plan`: `off` / `auto` / `approve`), implement on its own branch, fix failing quality gates, ship (per `ship`: `pr` / `draft_pr` / `none`). Args: `workspace`, `prompt`, optional `title`, `issue` (ticket number of the workspace's tracker), `base_branch`, `plan`, `ship`, `auto_merge` (switch on the provider's auto-merge, see [Pull Requests](PULL-REQUESTS.md#auto-merge)). Runs on your subscription; returns immediately. |
+| `task_create` | Starts an automatic task in a workspace: plan (per `plan`: `off` / `auto` / `approve`), implement on its own branch, fix failing quality gates, ship (per `ship`: `pr` / `draft_pr` / `none`). Args: `workspace` or `repo_url` (the repository's URL; Argos finds the workspace), `prompt`, optional `callback_url` ([status webhook](REST-API.md#status-webhook)), `config_repository`, `title`, `issue` (ticket number of the workspace's tracker), `base_branch`, `plan`, `ship`, `auto_merge` (switch on the provider's auto-merge, see [Pull Requests](PULL-REQUESTS.md#auto-merge)). Runs on your subscription; returns immediately. |
 | `task_get` | One task — status, owner, branch, pull request (state, checks, review, conflicts), gates, ticket and `auto.state`. Poll it to follow a run. |
 | `task_plan_decide` | Approves or rejects a waiting plan (`decision`, optional `feedback`). |
 | `task_message` | Writes into a task (`text`); `resume_auto` lets the run continue on its own afterwards. |
