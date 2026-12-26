@@ -198,6 +198,10 @@ restart. `php artisan argos:egress:sync --show` prints it, and
 Programs have to speak HTTP(S) through `HTTP_PROXY` / `HTTPS_PROXY`. Git over
 SSH, raw TCP and DNS lookups of external names do not work inside the containers.
 
+The restriction covers running containers, not image builds: a repository's
+`.argos/worker.dockerfile` is built by the host's Docker with its normal network
+access, so review changes to that file.
+
 ### Automatic tasks
 
 Installation defaults for [automatic tasks](TASKS.md#automatic-tasks); a workspace overrides them under *Settings → Automation*, a single run overrides the workspace.

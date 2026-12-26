@@ -205,6 +205,10 @@ Programme müssen HTTP(S) über `HTTP_PROXY` / `HTTPS_PROXY` sprechen. Git über
 SSH, reines TCP und DNS-Abfragen externer Namen funktionieren in den Containern
 nicht.
 
+Die Sperre gilt für laufende Container, nicht für den Bau von Images: Das
+`.argos/worker.dockerfile` eines Repositories baut das Docker des Hosts mit
+seinem normalen Netzzugang. Prüfe Änderungen an dieser Datei also.
+
 ### Automatische Aufgaben
 
 Standards der Installation für [automatische Aufgaben](TASKS.md#automatische-aufgaben); ein Workspace überschreibt sie unter *Einstellungen → Automatik*, ein einzelner Lauf überschreibt den Workspace.
