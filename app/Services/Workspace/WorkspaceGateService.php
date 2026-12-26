@@ -40,7 +40,13 @@ class WorkspaceGateService
     ) {}
 
     /** Gates that can be re-checked on their own (run-gates.sh --only). */
-    public const SINGLE_GATES = ['artisan', 'pint', 'pest', 'phpunit', 'phpstan', 'migrations', 'debug_code', 'test_presence'];
+    private const SINGLE_GATES = ['artisan', 'pint', 'pest', 'phpunit', 'phpstan', 'migrations', 'debug_code', 'test_presence'];
+
+    /** Built-in gates, and the repository's own ones (.argos/gates) that ran before. */
+    public function canRunAlone(Task $task, string $gate): bool
+    {
+        return in_array($gate, self::SINGLE_GATES, true) || array_key_exists($gate, $this->latest($task)->gates ?? []);
+    }
 
     /**
      * Run the gates — all, or `$only` one of them again (the other results
@@ -49,7 +55,7 @@ class WorkspaceGateService
     public function run(Task $task, User $by, ?string $only = null): WorkspaceGateRun
     {
         Gate::forUser($by)->authorize('prompt', $task);
-        if ($only !== null && ! in_array($only, self::SINGLE_GATES, true)) {
+        if ($only !== null && ! $this->canRunAlone($task, $only)) {
             throw WorkspaceException::translated('workspaces.gates.unknown_gate');
         }
         $workspace = $task->workspace;

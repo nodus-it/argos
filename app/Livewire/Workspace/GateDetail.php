@@ -141,7 +141,7 @@ class GateDetail extends Component
             'complete' => collect($logs)->every(fn (array $l): bool => $l['complete']),
             'files' => $row['state'] === 'fail' ? $this->affectedFiles($task, $logs) : [],
             'canFix' => $row['failed'] !== [] && $this->user()->can('prompt', $task),
-            'canRerun' => in_array($row['key'], WorkspaceGateService::SINGLE_GATES, true) && $this->user()->can('prompt', $task)
+            'canRerun' => app(WorkspaceGateService::class)->canRunAlone($task, $row['key']) && $this->user()->can('prompt', $task)
                 && $task->workspace->status === WorkspaceStatus::Running && $run?->status !== GateRunStatus::Running,
         ];
     }

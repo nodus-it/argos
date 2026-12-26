@@ -6,6 +6,8 @@ FROM ${BASE_IMAGE}
 
 ARG NODE_VERSION=22.22.1
 ARG OPENVSCODE_VERSION=1.109.5
+# Its checksums are below.
+ARG COMPOSE_VERSION=2.40.3
 
 USER root
 
@@ -21,6 +23,19 @@ RUN set -eux; \
     case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac; \
     curl -fsSL "https://github.com/gitpod-io/openvscode-server/releases/download/openvscode-server-v${OPENVSCODE_VERSION}/openvscode-server-v${OPENVSCODE_VERSION}-linux-${arch}.tar.gz" | tar -xz -C /opt; \
     mv "/opt/openvscode-server-v${OPENVSCODE_VERSION}-linux-${arch}" /opt/openvscode-server
+
+# Compose on its own (no Docker client, no daemon): validates a project's
+# stacks, see worker/lib/project_gates.sh.
+RUN set -eux; \
+    case "$(uname -m)" in \
+        x86_64) sum=dba9d98e1ba5bfe11d88c99b9bd32fc4a0624a30fafe68eea34d61a3e42fd372 ;; \
+        aarch64) sum=d26373b19e89160546d15407516cc59f453030d9bc5b43ba7faf16f7b4980137 ;; \
+        *) exit 1 ;; \
+    esac; \
+    mkdir -p /opt/argos/bin; \
+    curl -fsSL -o /opt/argos/bin/docker-compose "https://github.com/docker/compose/releases/download/v${COMPOSE_VERSION}/docker-compose-linux-$(uname -m)"; \
+    echo "${sum}  /opt/argos/bin/docker-compose" | sha256sum -c -; \
+    chmod 0755 /opt/argos/bin/docker-compose
 
 # Daemon: install with dev deps to compile, then prune. The Claude Agent SDK
 # is fetched here, never vendored in the repo.
