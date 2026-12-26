@@ -17,11 +17,13 @@ docker run --rm --entrypoint php "$image" -r \
     'exit(function_exists("imagewebp") && function_exists("imagejpeg") ? 0 : 1);' \
     || { echo "smoke: gd lacks WebP or JPEG support" >&2; exit 1; }
 
+# The entrypoint needs the whole stack; of its work only the signing keys matter here.
 docker run -d --name "$name" -p "127.0.0.1:${port}:8000" \
     -e APP_ENV=production -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" \
     -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: \
     -e CACHE_STORE=array -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync \
-    --entrypoint php "$image" artisan serve --host=0.0.0.0 --port=8000 >/dev/null
+    --entrypoint sh "$image" -c \
+    'php artisan passport:keys --force --no-interaction && exec php artisan serve --host=0.0.0.0 --port=8000' >/dev/null
 
 status=000
 for _ in $(seq 1 30); do

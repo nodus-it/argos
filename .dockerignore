@@ -28,3 +28,6 @@ todo.md
 # Workspace daemon build artefacts (installed/compiled inside the image)
 daemon/node_modules/
 daemon/dist/
+
+# Local signing keys must not end up in an image.
+storage/*.key
