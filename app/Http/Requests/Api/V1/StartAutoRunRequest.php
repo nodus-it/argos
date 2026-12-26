@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Support\OutboundUrlRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
-/** POST /workspaces/{workspace}/tasks: an automatic task with its run settings. */
+/** POST /workspaces/{workspace}/tasks and POST /tasks: an automatic task with its run settings. */
 class StartAutoRunRequest extends FormRequest
 {
     public function authorize(): bool
@@ -20,6 +22,9 @@ class StartAutoRunRequest extends FormRequest
     public function rules(): array
     {
         return [
+            // POST /tasks names the repository instead of a workspace.
+            'repo_url' => [Rule::requiredIf($this->route('workspace') === null), 'string', 'max:500'],
+            'callback_url' => ['nullable', 'url:http,https', 'max:2000', new OutboundUrlRule],
             'prompt' => ['required', 'string', 'max:20000'],
             'base_branch' => ['nullable', 'string', 'max:255'],
             'auto_merge' => ['nullable', 'boolean'],

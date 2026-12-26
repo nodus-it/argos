@@ -29,6 +29,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'throttle:api'])->group(functio
 
     Route::middleware('abilities:tasks:write')->group(function (): void {
         Route::post('workspaces/{workspace}/tasks', [TaskController::class, 'store']);
+        Route::post('tasks', [TaskController::class, 'storeForRepository']);
         Route::post('tasks/{task}/messages', [TaskController::class, 'message']);
         Route::post('tasks/{task}/plan', [TaskController::class, 'plan']);
         Route::post('tasks/{task}/pause', [TaskController::class, 'pause']);

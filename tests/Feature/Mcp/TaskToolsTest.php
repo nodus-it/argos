@@ -7,6 +7,7 @@ namespace Tests\Feature\Mcp;
 use App\Broadcasting\TaskStream;
 use App\Enums\TaskOrigin;
 use App\Enums\WorkspaceRole;
+use App\Jobs\SendTaskStatusJob;
 use App\Jobs\Workspace\AdvanceAutoTaskJob;
 use App\Jobs\Workspace\ProvisionWorkspaceJob;
 use App\Mcp\Servers\ArgosServer;
@@ -37,7 +38,7 @@ class TaskToolsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Bus::fake([ProvisionWorkspaceJob::class, AdvanceAutoTaskJob::class]);
+        Bus::fake([ProvisionWorkspaceJob::class, AdvanceAutoTaskJob::class, SendTaskStatusJob::class]);
         Event::fake([TaskStream::class]);
         $this->user = User::factory()->create(['name' => 'Ada']);
         AgentCredential::factory()->ownedBy($this->user)->create();
@@ -62,6 +63,19 @@ class TaskToolsTest extends TestCase
         $this->assertSame('develop', $task->base_branch);
         $this->assertSame('auto', $task->auto_config['plan']);
         $this->assertSame(1, Workspace::query()->count());
+    }
+
+    public function test_task_create_finds_the_workspace_by_its_repository(): void
+    {
+        $this->workspace->update(['repo_url' => 'https://github.com/acme/shop.git']);
+
+        ArgosServer::actingAs($this->user)
+            ->tool(TaskCreate::class, ['repo_url' => 'git@github.com:acme/shop.git', 'prompt' => 'x', 'callback_url' => 'https://tracker.example/hook'])
+            ->assertOk();
+        $this->assertSame('https://tracker.example/hook', Task::query()->sole()->callback_url);
+
+        ArgosServer::actingAs($this->user)->tool(TaskCreate::class, ['repo_url' => 'https://github.com/acme/other', 'prompt' => 'x'])->assertHasErrors();
+        ArgosServer::actingAs($this->user)->tool(TaskCreate::class, ['prompt' => 'x'])->assertHasErrors();
     }
 
     public function test_task_create_refuses_unknown_workspaces_and_viewers(): void

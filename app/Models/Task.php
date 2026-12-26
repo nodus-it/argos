@@ -11,6 +11,7 @@ use App\Enums\TaskKind;
 use App\Enums\TaskOrigin;
 use App\Enums\TaskState;
 use App\Enums\TaskStatus;
+use App\Jobs\SendTaskStatusJob;
 use App\Services\Demo\DemoTarget;
 use App\Services\GitProvider\PullRequestDetails;
 use Illuminate\Database\Eloquent\Collection;
@@ -69,6 +70,8 @@ use Illuminate\Support\Carbon;
  * @property bool $auto_merge
  * @property Carbon|null $shipped_at
  * @property array{binding_id?: string, provider: string, key?: string, number: string, owner?: string, project?: string, title: string, url: string, body?: string}|null $external_ref
+ * @property string|null $callback_url
+ * @property string|null $callback_status
  * @property string|null $restore_note
  * @property Carbon|null $done_at
  * @property Carbon|null $cleaned_at
@@ -129,10 +132,19 @@ class Task extends Model implements DemoTarget
         'auto_merge',
         'shipped_at',
         'external_ref',
+        'callback_url',
+        'callback_status',
         'done_at',
         'cleaned_at',
         'archived_at',
     ];
+
+    protected $hidden = ['callback_url'];
+
+    protected static function booted(): void
+    {
+        static::saved(fn (Task $task) => SendTaskStatusJob::dispatchIfChanged($task));
+    }
 
     protected $attributes = [
         'kind' => 'task',
@@ -165,6 +177,7 @@ class Task extends Model implements DemoTarget
             'auto_merge' => 'boolean',
             'shipped_at' => 'datetime',
             'external_ref' => 'array',
+            'callback_url' => 'encrypted',
             'done_at' => 'datetime',
             'cleaned_at' => 'datetime',
             'archived_at' => 'datetime',

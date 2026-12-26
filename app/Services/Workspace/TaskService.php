@@ -85,6 +85,7 @@ class TaskService
             'branch' => $this->namer->branch($workspace, $title, isset($ref['key']) ? (string) $ref['key'] : null),
             'base_branch' => $baseBranch !== null && $baseBranch !== '' ? $baseBranch : $workspace->default_branch,
             'external_ref' => $ref,
+            'callback_url' => $options['callback_url'] ?? null,
             'permission_mode' => $mode,
             'model' => $model ?? $agent->default_model ?? ModelCatalog::DEFAULT,
             'last_seq' => 0,

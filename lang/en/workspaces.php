@@ -939,6 +939,8 @@ return [
     ],
     'api' => [
         'no_connected_account' => 'The API client\'s user has no connected account on this platform.',
+        'no_workspace_for_repo' => 'No workspace you can see uses this repository.',
+        'several_workspaces_for_repo' => 'Several workspaces use this repository (:names). Name the workspace.',
     ],
     'shortcuts' => [
         'title' => 'Keyboard shortcuts',
