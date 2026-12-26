@@ -71,7 +71,7 @@
         @endphp
         @php
             $platform = $workspace->platform;
-            $checkIcon = match ($checks) { 'success' => 'check', 'failure' => 'x', 'pending' => 'refresh', default => null };
+            $checkIcon = match ($checks) { 'success' => 'check', 'failure' => 'x', 'pending' => 'refresh', 'unknown' => 'alert', default => null };
             $reviewIcon = match ($review) { 'approved' => 'check', 'changes_requested' => 'alert', 'commented' => 'message', default => null };
         @endphp
         <div class="ag-pr-sub" data-testid="pr-section">
@@ -100,7 +100,7 @@
                 @if (! empty($pr?->checks['url'] ?? $task->pr_checks['url'] ?? null))
                     <a class="ag-link" href="{{ $pr?->checks['url'] ?? $task->pr_checks['url'] }}" target="_blank" rel="noopener">{{ __('workspaces.pr.checks_state.'.$checks) }} ↗</a>
                 @else
-                    <span class="ag-muted">{{ __('workspaces.pr.checks_state.'.$checks) }}</span>
+                    <span class="ag-muted" @if ($checks === 'unknown') title="{{ __('workspaces.pr.checks_unknown_help') }}" @endif>{{ __('workspaces.pr.checks_state.'.$checks) }}</span>
                 @endif
             </div>
             @if ($checks === 'failure' && $canOperate && $open)
@@ -186,9 +186,9 @@
                     @if ($prState === 'draft')
                         <button type="button" class="ag-btn ag-btn-sm ag-btn-primary" wire:click="prMarkReady" wire:loading.attr="disabled">{{ __('workspaces.pr.ready') }}</button>
                     @endif
-                    @if ($autoMergeSupported)
+                    @if ($canAutoMerge || $task->auto_merge)
                     <label class="ag-check" title="{{ __('workspaces.pr.auto_merge_help') }}">
-                        <input type="checkbox" @checked($task->auto_merge) wire:change="prAutoMerge($event.target.checked)" data-testid="pr-auto-merge">
+                        <input type="checkbox" wire:key="auto-merge-{{ $autoMergeChanges }}" @checked($task->auto_merge) wire:change="prAutoMerge($event.target.checked)" data-testid="pr-auto-merge">
                         <span>{{ __('workspaces.pr.auto_merge') }}</span>
                     </label>
                     @endif

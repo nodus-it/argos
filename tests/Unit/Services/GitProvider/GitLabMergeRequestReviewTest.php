@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace Tests\Unit\Services\GitProvider;
 
 use App\Integrations\GitLab\Requests\CancelMergeWhenPipelineSucceeds;
+use App\Integrations\GitLab\Requests\GetBranch;
 use App\Integrations\GitLab\Requests\GetJobTrace;
 use App\Integrations\GitLab\Requests\GetMergeRequest;
 use App\Integrations\GitLab\Requests\GetMergeRequestApprovals;
+use App\Integrations\GitLab\Requests\GetProject;
 use App\Integrations\GitLab\Requests\ListFailedPipelineJobs;
 use App\Integrations\GitLab\Requests\ListMergeRequestDiscussions;
 use App\Integrations\GitLab\Requests\MergeWhenPipelineSucceeds;
 use App\Integrations\GitLab\Requests\UpdateMergeRequestAttributes;
 use App\Services\GitProvider\GitLabGitService;
+use Illuminate\Support\Sleep;
+use PHPUnit\Framework\Attributes\TestWith;
 use Saloon\Http\Faking\MockResponse;
 use Saloon\Http\Request;
 use Saloon\Laravel\Facades\Saloon;
@@ -278,5 +282,35 @@ class GitLabMergeRequestReviewTest extends TestCase
         ]);
 
         $this->assertSame('', $this->service()->failedCheckLog('acme', 'widget', 5));
+    }
+
+    /** @param array<string, mixed> $branch */
+    #[TestWith([40, ['protected' => true], true])]
+    #[TestWith([30, ['protected' => true, 'developers_can_merge' => false], false])]
+    #[TestWith([30, ['protected' => true, 'developers_can_merge' => true], true])]
+    #[TestWith([30, ['protected' => false], true])]
+    #[TestWith([20, ['protected' => false], false])]
+    public function test_auto_merge_follows_the_access_level_and_branch_protection(int $level, array $branch, bool $allowed): void
+    {
+        Saloon::fake([
+            GetProject::class => MockResponse::make(['permissions' => ['project_access' => null, 'group_access' => ['access_level' => $level]]]),
+            GetBranch::class => MockResponse::make($branch),
+        ]);
+
+        $this->assertSame($allowed, $this->service()->canAutoMerge('acme', 'widget', 'main'));
+    }
+
+    public function test_auto_merge_waits_for_the_pipeline_of_a_new_merge_request(): void
+    {
+        Sleep::fake();
+        $mr = ['iid' => 3, 'state' => 'opened', 'draft' => false, 'sha' => 'abc', 'created_at' => now()->toIso8601String()];
+        Saloon::fake([
+            MockResponse::make([...$mr, 'head_pipeline' => null]),
+            MockResponse::make([...$mr, 'head_pipeline' => ['id' => 1, 'status' => 'running']]),
+            MockResponse::make(['merge_when_pipeline_succeeds' => true]),
+        ]);
+
+        $this->assertTrue($this->service()->enableAutoMerge('acme', 'widget', 3));
+        Sleep::assertSleptTimes(1);
     }
 }

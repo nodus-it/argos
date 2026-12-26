@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Livewire\Workspace;
 
-use App\Enums\GitProvider;
 use App\Enums\WorkspaceStatus;
 use App\Filament\App\Resources\WorkspaceResource;
 use App\Integrations\WorkspaceDaemon\DaemonTransportException;
@@ -43,6 +42,10 @@ class ContextPanel extends Component
 
     /** The task shown in the chat. */
     public ?string $taskId = null;
+
+    /** Re-creates the checkbox after each attempt, so a refused one is unticked again. */
+    #[Locked]
+    public int $autoMergeChanges = 0;
 
     /** `$taskId` comes from the page: the lazy mount's own request has no `{task}` route parameter. */
     public function mount(string $workspaceId, ?string $taskId = null): void
@@ -91,6 +94,7 @@ class ContextPanel extends Component
     public function prAutoMerge(bool $on): void
     {
         $this->prAction(fn (PullRequestService $pr, Task $task) => $pr->setAutoMerge($task, $this->user(), $on));
+        $this->autoMergeChanges++;
     }
 
     #[On('pr-fix-checks')]
@@ -176,8 +180,7 @@ class ContextPanel extends Component
             'feedback' => $task?->pr_number !== null ? app(PullRequestFeedbackService::class)->feedback($task) : ['reviews' => [], 'comments' => [], 'reviewers' => []],
             'collectedIds' => $task?->pr_number !== null ? app(PullRequestFeedbackService::class)->collectedIds($task, $this->user()) : [],
             'canShip' => $task !== null && $this->user()->can('ship', $task),
-            // Bitbucket has no native auto-merge.
-            'autoMergeSupported' => $workspace->platform !== GitProvider::Bitbucket,
+            'canAutoMerge' => $task?->pr_number !== null && $this->user()->can('ship', $task) && app(PullRequestService::class)->canAutoMerge($workspace, $task->base_branch),
             'issueLabel' => $task !== null && $issue !== null ? TaskRefs::ticketLabel($task).' · '.$issue['title'] : null,
         ]);
     }

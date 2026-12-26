@@ -19,15 +19,20 @@ trait SummarizesPullRequests
     /** Upper bound per job/check section, so one huge log can't crowd out the others. */
     private const int CHECK_SECTION_LIMIT = 8_000;
 
+    /** @var array<string, true> what optionalFetch() could not load */
+    private array $unavailable = [];
+
     /**
      * @param  list<'pending'|'success'|'failure'>  $states
-     * @return 'pending'|'success'|'failure'|'none'
+     * @param  bool  $complete  false when a source of checks could not be read: neither "green" nor "none" is certain then
+     * @return 'pending'|'success'|'failure'|'none'|'unknown'
      */
-    private function summarizeCheckStates(array $states): string
+    private function summarizeCheckStates(array $states, bool $complete = true): string
     {
         return match (true) {
             in_array('failure', $states, true) => 'failure',
             in_array('pending', $states, true) => 'pending',
+            ! $complete => 'unknown',
             in_array('success', $states, true) => 'success',
             default => 'none',
         };
@@ -98,9 +103,11 @@ trait SummarizesPullRequests
      */
     private function optionalFetch(string $what, callable $fetch): array
     {
+        unset($this->unavailable[$what]);
         try {
             $result = $fetch();
         } catch (\Throwable $e) {
+            $this->unavailable[$what] = true;
             Log::channel('argos')->warning("{$this->label()} {$what} unavailable", ['class' => $e::class, 'code' => $e->getCode()]);
 
             return [];

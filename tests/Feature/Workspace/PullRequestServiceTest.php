@@ -196,6 +196,7 @@ class PullRequestServiceTest extends TestCase
 
     public function test_auto_merge_switches_on_at_the_provider(): void
     {
+        $this->git->shouldReceive('canAutoMerge')->with('acme', 'widget', 'develop')->andReturn(true);
         $this->git->shouldReceive('enableAutoMerge')->once()->with('acme', 'widget', 7)->andReturn(true);
 
         $this->service()->setAutoMerge($this->task, $this->owner, true);
@@ -204,8 +205,60 @@ class PullRequestServiceTest extends TestCase
         $this->assertSame(['auto_merge_on'], $this->notices());
     }
 
+    public function test_auto_merge_is_refused_without_the_right_to_merge(): void
+    {
+        $this->git->shouldReceive('canAutoMerge')->once()->andReturn(false);
+        $this->git->shouldReceive('enableAutoMerge')->never();
+
+        $this->expectExceptionMessage(__('workspaces.pr.auto_merge_not_permitted'));
+        $this->service()->setAutoMerge($this->task, $this->owner, true);
+    }
+
+    public function test_an_unreadable_permission_offers_no_auto_merge(): void
+    {
+        $this->git->shouldReceive('canAutoMerge')->once()->andThrow(new \RuntimeException('403'));
+
+        $this->assertFalse($this->service()->canAutoMerge($this->workspace, 'develop'));
+        $this->assertFalse($this->service()->canAutoMerge($this->workspace, 'develop'));
+    }
+
+    public function test_the_checkbox_shows_only_with_the_right_to_merge(): void
+    {
+        $this->git->shouldReceive('pullRequestDetails')->andReturn($this->details());
+        $this->git->shouldReceive('canAutoMerge')->andReturn(false);
+
+        Livewire::actingAs($this->owner)->test(ContextPanel::class, ['workspaceId' => $this->workspace->id])
+            ->set('taskId', $this->task->id)
+            ->assertDontSee('data-testid="pr-auto-merge"', false);
+    }
+
+    public function test_a_refused_auto_merge_unticks_the_checkbox(): void
+    {
+        $this->git->shouldReceive('pullRequestDetails')->andReturn($this->details());
+        $this->git->shouldReceive('canAutoMerge')->andReturn(true);
+        $this->git->shouldReceive('enableAutoMerge')->once()->andReturn(false);
+
+        Livewire::actingAs($this->owner)->test(ContextPanel::class, ['workspaceId' => $this->workspace->id])
+            ->set('taskId', $this->task->id)
+            ->assertSee('wire:key="auto-merge-0"', false)
+            ->call('prAutoMerge', true)
+            ->assertNotified(__('workspaces.pr.auto_merge_unavailable'))
+            ->assertSee('wire:key="auto-merge-1"', false);
+    }
+
+    public function test_unreadable_checks_are_not_shown_as_none(): void
+    {
+        $this->git->shouldReceive('canAutoMerge')->andReturn(false);
+        $this->git->shouldReceive('pullRequestDetails')->andReturn($this->details(['checks' => ['state' => 'unknown', 'url' => null, 'failed' => []]]));
+
+        Livewire::actingAs($this->owner)->test(ContextPanel::class, ['workspaceId' => $this->workspace->id])
+            ->set('taskId', $this->task->id)
+            ->assertSee(__('workspaces.pr.checks_state.unknown'));
+    }
+
     public function test_auto_merge_says_when_the_repository_does_not_allow_it(): void
     {
+        $this->git->shouldReceive('canAutoMerge')->andReturn(true);
         $this->git->shouldReceive('enableAutoMerge')->once()->andReturn(false);
 
         try {
@@ -220,6 +273,7 @@ class PullRequestServiceTest extends TestCase
     public function test_auto_merge_without_a_pull_request_is_remembered(): void
     {
         $this->task->forceFill(['pr_number' => null, 'pr_url' => null, 'pr_state' => null, 'status' => TaskStatus::Active])->save();
+        $this->git->shouldReceive('canAutoMerge')->andReturn(true);
 
         $this->service()->setAutoMerge($this->task, $this->owner, true);
 
@@ -277,6 +331,7 @@ class PullRequestServiceTest extends TestCase
     public function test_the_context_panel_switches_auto_merge(): void
     {
         $this->git->shouldReceive('pullRequestDetails')->andReturn($this->details());
+        $this->git->shouldReceive('canAutoMerge')->andReturn(true);
         $this->git->shouldReceive('enableAutoMerge')->once()->andReturn(true);
 
         Livewire::actingAs($this->owner)

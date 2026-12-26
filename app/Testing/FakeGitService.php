@@ -153,6 +153,11 @@ class FakeGitService implements GitProviderContract
 
     public function markPullRequestReady(string $owner, string $repo, int|string $number): void {}
 
+    public function canAutoMerge(string $owner, string $repo, string $baseBranch): bool
+    {
+        return true;
+    }
+
     public function enableAutoMerge(string $owner, string $repo, int|string $number): bool
     {
         return true;

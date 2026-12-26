@@ -15,6 +15,7 @@ use App\Integrations\GitHub\Requests\ListCheckRuns;
 use App\Integrations\GitHub\Requests\ListPullRequestReviewComments;
 use App\Integrations\GitHub\Requests\ListPullRequestReviews;
 use App\Services\GitProvider\GitHubGitService;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Saloon\Http\Faking\MockResponse;
 use Saloon\Http\Request;
@@ -169,7 +170,7 @@ class GitHubPullRequestReviewTest extends TestCase
         $details = $this->service()->pullRequestDetails('acme', 'widget', 7);
 
         $this->assertSame('open', $details->state);
-        $this->assertSame('none', $details->checks['state']);
+        $this->assertSame('unknown', $details->checks['state']);
         $this->assertSame([], $details->reviews);
     }
 
@@ -359,5 +360,30 @@ class GitHubPullRequestReviewTest extends TestCase
         $this->assertLessThanOrEqual(20_100, strlen($log));
         $this->assertStringEndsWith('THE ACTUAL ERROR5', $log);
         $this->assertStringStartsWith('…(truncated)', $log);
+    }
+
+    public function test_checks_the_token_may_not_read_are_unknown(): void
+    {
+        Saloon::fake([
+            GetPullRequest::class => MockResponse::make($this->pr()),
+            ListCheckRuns::class => MockResponse::make(['message' => 'Resource not accessible by personal access token'], 403),
+            GetCombinedStatus::class => MockResponse::make(['state' => 'success', 'statuses' => [['context' => 'ci', 'state' => 'success']]]),
+            ListPullRequestReviews::class => MockResponse::make([]),
+            ListPullRequestReviewComments::class => MockResponse::make([]),
+            GetIssueComments::class => MockResponse::make([]),
+        ]);
+
+        $this->assertSame('unknown', $this->service()->pullRequestDetails('acme', 'widget', 7)->checks['state']);
+    }
+
+    /** @param array<string, mixed> $repository */
+    #[TestWith([['permissions' => ['push' => true], 'allow_auto_merge' => true], true])]
+    #[TestWith([['permissions' => ['push' => true], 'allow_auto_merge' => false], false])]
+    #[TestWith([['permissions' => ['push' => false]], false])]
+    public function test_auto_merge_needs_push_rights_and_the_repository_setting(array $repository, bool $allowed): void
+    {
+        Saloon::fake([GetRepository::class => MockResponse::make($repository)]);
+
+        $this->assertSame($allowed, $this->service()->canAutoMerge('acme', 'widget', 'main'));
     }
 }

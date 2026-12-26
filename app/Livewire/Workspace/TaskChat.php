@@ -22,6 +22,7 @@ use App\Services\Workspace\AgentPool;
 use App\Services\Workspace\AutoSettings;
 use App\Services\Workspace\AutoTaskDriver;
 use App\Services\Workspace\ModelCatalog;
+use App\Services\Workspace\PullRequestService;
 use App\Services\Workspace\ReviewCommentService;
 use App\Services\Workspace\TaskAccess;
 use App\Services\Workspace\TaskAttachmentService;
@@ -204,6 +205,14 @@ class TaskChat extends Component
         return $options;
     }
 
+    /** Whether a task on the chosen base branch may merge itself. */
+    private function canAutoMerge(): bool
+    {
+        $base = trim($this->newBaseBranch);
+
+        return app(PullRequestService::class)->canAutoMerge($this->workspace(), $base !== '' ? $base : $this->workspace()->default_branch);
+    }
+
     /** Keep the header's switcher — and the address bar — on the task shown here. */
     private function announceTask(): void
     {
@@ -259,7 +268,7 @@ class TaskChat extends Component
                 'base_branch' => $this->newBaseBranch,
                 'issue' => $issue,
                 'parent_id' => $this->newParentId,
-                'auto_merge' => $this->newAutoMerge,
+                'auto_merge' => $this->newAutoMerge && $this->canAutoMerge(),
                 'auto' => $this->newAuto,
                 'plan' => $this->newPlan,
                 'ship' => $this->newShip,
@@ -742,6 +751,7 @@ class TaskChat extends Component
             'issuesEnabled' => $this->creating && app(WorkspaceIssueService::class)->bindingFor($workspace) !== null,
             'issueResults' => $this->creating && $this->newIssueQuery !== '' ? $this->issueOptions($this->newIssueQuery) : [],
             'issueError' => $this->issueError,
+            'canAutoMerge' => $this->creating && $this->canAutoMerge(),
             'chosenIssue' => $this->creating && $this->newIssue !== null ? ($this->issueOptions($this->newIssue, 200)[$this->newIssue] ?? '#'.$this->newIssue) : null,
             'busy' => $task !== null && $task->session_status->isBusy(),
             'user' => $this->user(),
