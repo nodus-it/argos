@@ -11,6 +11,7 @@ import { CodedError } from './errors.js';
  *   /workspace/.cache            package caches shared by all tasks
  *   /workspace/.argos/baselines  quality-gate baselines per base commit
  *   /workspace/.argos/outbox/<slug>  what a task hands to the workspace (unpushed work)
+ *   /workspace/.argos/config     shared configuration (task container only, read-only)
  *
  * The workspace's own container has everything but `tasks`; a task's
  * container has its own folder and outbox, and the main clone and the

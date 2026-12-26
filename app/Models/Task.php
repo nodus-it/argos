@@ -70,6 +70,8 @@ use Illuminate\Support\Carbon;
  * @property bool $auto_merge
  * @property Carbon|null $shipped_at
  * @property array{binding_id?: string, provider: string, key?: string, number: string, owner?: string, project?: string, title: string, url: string, body?: string}|null $external_ref
+ * @property string|null $config_repository_id
+ * @property string|null $config_commit
  * @property string|null $callback_url
  * @property string|null $callback_status
  * @property string|null $restore_note
@@ -81,6 +83,7 @@ use Illuminate\Support\Carbon;
  * @property-read Workspace $workspace
  * @property-read User|null $owner
  * @property-read User|null $creator
+ * @property-read ConfigRepository|null $configRepository
  * @property-read AgentCredential|null $agentCredential
  * @property-read Task|null $parent
  * @property-read Collection<int, TaskMember> $members
@@ -132,6 +135,8 @@ class Task extends Model implements DemoTarget
         'auto_merge',
         'shipped_at',
         'external_ref',
+        'config_repository_id',
+        'config_commit',
         'callback_url',
         'callback_status',
         'done_at',
@@ -274,6 +279,12 @@ class Task extends Model implements DemoTarget
     public function workspace(): BelongsTo
     {
         return $this->belongsTo(Workspace::class);
+    }
+
+    /** @return BelongsTo<ConfigRepository, $this> */
+    public function configRepository(): BelongsTo
+    {
+        return $this->belongsTo(ConfigRepository::class);
     }
 
     /** @return BelongsTo<User, $this> */

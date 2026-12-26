@@ -57,6 +57,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property list<array{step: string, ok: bool, log: string}>|null $setup_check
  * @property int $max_sessions
  * @property int $max_previews
+ * @property string|null $config_repository
  * @property string|null $cpu_limit
  * @property int|null $memory_limit_mb
  * @property int $cleanup_after_days
@@ -108,6 +109,7 @@ class Workspace extends Model implements HasApiTokensContract
         'worker_env',
         'worker_services',
         'worker_service_config',
+        'config_repository',
         'live_demo_enabled',
         'setup_status',
         'setup_branch',

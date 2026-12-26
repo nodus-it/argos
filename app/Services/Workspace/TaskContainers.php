@@ -32,6 +32,7 @@ class TaskContainers
         private readonly WorkspaceContainerManager $containers,
         private readonly WorkerSidecarManager $sidecars,
         private readonly TraefikRouter $router,
+        private readonly ConfigRepositoryService $configs,
     ) {}
 
     /**
@@ -120,7 +121,9 @@ class TaskContainers
         $this->containers->prepareTaskFolders($task);
         // The same image the workspace runs: a changed environment applies to
         // both with the workspace's next start.
-        $this->containers->runTask($task, $this->containers->imageOf($workspace), $this->sidecars->connection($workspace));
+        $image = $this->containers->imageOf($workspace);
+        $this->configs->provide($task, $this->containers, $image);
+        $this->containers->runTask($task, $image, $this->sidecars->connection($workspace));
         $this->containers->waitForTask($task);
         $this->router->writeTaskCodeRoute($task, (int) config('argos.workspaces.editor_port', 3000));
     }

@@ -11,6 +11,7 @@ use App\Filament\App\Clusters\Account\Resources\AgentCredentialResource;
 use App\Filament\App\Clusters\System;
 use App\Filament\App\Clusters\System\Pages\Settings;
 use App\Filament\App\Clusters\System\Resources\ApiClientResource;
+use App\Filament\App\Clusters\System\Resources\ConfigRepositoryResource;
 use App\Filament\App\Clusters\System\Resources\ProviderCredentialResource;
 use App\Filament\App\Clusters\System\Resources\ProviderOAuthConfigResource;
 use App\Filament\App\Clusters\System\Resources\UserResource;
@@ -57,7 +58,7 @@ class AppPanelProvider extends PanelProvider
             ->resources([
                 WorkspaceResource::class,
                 AgentCredentialResource::class,
-                UserResource::class, ProviderCredentialResource::class, ProviderOAuthConfigResource::class, ApiClientResource::class,
+                UserResource::class, ProviderCredentialResource::class, ProviderOAuthConfigResource::class, ApiClientResource::class, ConfigRepositoryResource::class,
             ])
             // Filament seeds the collapsed-groups store in its sidebar, which
             // this panel does not render; the sub-navigation of /account and

@@ -608,6 +608,8 @@ return [
     ],
     'errors' => [
         'not_running' => 'The workspace is not running. Start it first.',
+        'config_repository_unknown' => 'There is no shared configuration “:name”.',
+        'config_repository_fetch' => 'The shared configuration “:name” could not be fetched: :message',
         'task_container' => 'The task\'s container did not start: :message',
         'ticket_linked' => 'This task already has a ticket.',
         'workspace_busy' => 'All :max sessions of this workspace are in use.',

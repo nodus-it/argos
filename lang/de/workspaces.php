@@ -608,6 +608,8 @@ return [
     ],
     'errors' => [
         'not_running' => 'Der Workspace läuft nicht. Starte ihn zuerst.',
+        'config_repository_unknown' => 'Die gemeinsame Konfiguration „:name“ gibt es nicht.',
+        'config_repository_fetch' => 'Die gemeinsame Konfiguration „:name“ konnte nicht geholt werden: :message',
         'task_container' => 'Der Container der Aufgabe ist nicht gestartet: :message',
         'ticket_linked' => 'Diese Aufgabe hat schon ein Ticket.',
         'workspace_busy' => 'Alle :max Sessions dieses Workspaces sind belegt.',

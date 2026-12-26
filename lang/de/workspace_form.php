@@ -9,6 +9,8 @@ return [
     'model_label_plural' => 'Workspaces',
 
     'sections' => [
+        'claude' => 'Claude',
+        'claude_description' => 'Was Claude in den Aufgaben dieses Workspaces zusätzlich zu den Anweisungen des Projekts bekommt.',
         'automation' => 'Automatik',
         'automation_description' => 'Standards für automatische Aufgaben in diesem Workspace: Aus der UI, per API, MCP oder aus einem Issue gestartet, planen sie, setzen um, prüfen die Quality-Gates und liefern aus — ohne Menschen. Jeder Lauf kann sie überschreiben. Leere Felder nehmen die Standards der Installation.',
         'platform' => 'Plattform',

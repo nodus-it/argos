@@ -6,6 +6,7 @@ namespace App\Services\Workspace;
 
 use App\Integrations\WorkspaceDaemon\DaemonTransportException;
 use App\Integrations\WorkspaceDaemon\WorkspaceDaemonTransport;
+use App\Models\ConfigRepository;
 use App\Models\Task;
 use App\Models\Workspace;
 use App\Services\Worker\WorkerSidecarManager;
@@ -80,13 +81,64 @@ class WorkspaceContainerManager
         ], 300);
     }
 
+    /**
+     * Fetch a task's shared configuration into a folder of its own and
+     * return its commit. Only CLAUDE.md, rules and skills are taken over —
+     * a plugin could also bring hooks and MCP servers. Does nothing when the
+     * wanted commit is there already.
+     */
+    public function fetchTaskConfig(Task $task, string $image, ConfigRepository $repository, ?string $commit): string
+    {
+        $process = $this->newProcess([
+            'docker', 'run', '--rm',
+            '--network', (string) config('argos.workspaces.network', 'argos_ws'),
+            '--label', $this->label($task->workspace),
+            '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+            ...$this->mount($task->workspace->volumeName(), '/argos', '.argos'),
+            // By name only: the value must not show up in the process list.
+            '-e', 'CONFIG_USER', '-e', 'CONFIG_TOKEN',
+            '--entrypoint', 'sh', $image, '-c', <<<'SH'
+                set -eu
+                out="/argos/config/$1" url="$2" branch="$3" commit="$4"
+                if [ -n "$commit" ] && [ "$(cat "$out/.commit" 2>/dev/null)" = "$commit" ]; then echo "$commit"; exit 0; fi
+                export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+                src="$(mktemp -d)"
+                git init -q "$src"; cd "$src"
+                git config core.symlinks false
+                [ -z "${CONFIG_TOKEN:-}" ] || git config credential.helper '!f() { echo "username=$CONFIG_USER"; echo "password=$CONFIG_TOKEN"; }; f'
+                git fetch -q --depth 1 --no-tags "$url" "${commit:-refs/heads/$branch}"
+                git checkout -q FETCH_HEAD
+                rm -rf "$out" "$out.new"
+                mkdir -p "$out.new/plugin/.claude-plugin"
+                echo '{"name":"shared","version":"1.0.0","description":"Shared skills"}' > "$out.new/plugin/.claude-plugin/plugin.json"
+                for base in .claude .; do
+                    [ ! -f "$base/CLAUDE.md" ] || cp "$base/CLAUDE.md" "$out.new/CLAUDE.md"
+                    [ ! -d "$base/rules" ] || { mkdir -p "$out.new/rules"; cp -R "$base/rules/." "$out.new/rules/"; }
+                    [ ! -d "$base/skills" ] || { mkdir -p "$out.new/plugin/skills"; cp -R "$base/skills/." "$out.new/plugin/skills/"; }
+                done
+                git rev-parse HEAD | tee "$out.new/.commit"
+                mv "$out.new" "$out"
+                SH,
+            'sh', $task->slug, $repository->repo_url, $repository->branch, (string) $commit,
+        ]);
+        $process->setEnv(['CONFIG_USER' => str_contains($repository->repo_url, '//bitbucket.org/') ? 'x-token-auth' : 'oauth2', 'CONFIG_TOKEN' => (string) $repository->token]);
+        $process->setTimeout(120);
+        $process->run();
+        $fetched = trim($process->getOutput());
+        if (! $process->isSuccessful() || preg_match('/^[0-9a-f]{40,64}$/', $fetched) !== 1) {
+            throw new RuntimeException((string) __('workspaces.errors.config_repository_fetch', ['name' => $repository->name, 'message' => mb_substr(trim($process->getErrorOutput()), -500)]));
+        }
+
+        return $fetched;
+    }
+
     /** Delete a removed task's folder and outbox; its conversation stays. */
     public function removeTaskFolders(Task $task): void
     {
         $this->mustRun([
             'docker', 'run', '--rm', '--network', 'none',
             '-v', $task->workspace->volumeName().':/workspace',
-            'alpine:3.20', 'rm', '-rf', '/workspace/tasks/'.$task->slug, '/workspace/.argos/outbox/'.$task->slug,
+            'alpine:3.20', 'rm', '-rf', '/workspace/tasks/'.$task->slug, '/workspace/.argos/outbox/'.$task->slug, '/workspace/.argos/config/'.$task->slug,
         ], 300);
     }
 
@@ -135,6 +187,7 @@ class WorkspaceContainerManager
             ...$this->mount($volume, '/workspace/tasks/'.$task->slug, 'tasks/'.$task->slug),
             ...$this->mount($workspace->agentsVolumeName(), '/home/agent/.claude-agents', 'tasks/'.strtolower($task->id)),
             ...$this->daemonEnv($task->daemonToken(), '/internal/workspaces/'.$workspace->id.'/tasks/'.$task->id),
+            ...($task->config_commit !== null ? $this->mount($volume, '/workspace/.argos/config', '.argos/config/'.$task->slug, readonly: true) : []),
             '-e', 'ARGOS_TASK_ID='.$task->id,
             '-e', 'ARGOS_TASK_SLUG='.$task->slug,
             '-e', 'ARGOS_TASK_SEQ='.$task->last_seq,

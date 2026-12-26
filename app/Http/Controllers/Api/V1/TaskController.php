@@ -66,6 +66,7 @@ class TaskController extends Controller
                 'issue' => $issue,
                 'auto_merge' => $request->boolean('auto_merge'),
                 'callback_url' => $request->input('callback_url'),
+                'config_repository' => $request->input('config_repository'),
             ], $request->settings(), TaskOrigin::Api);
 
             return (new TaskResource($task->load(['workspace', 'owner'])))->response()->setStatusCode(202);

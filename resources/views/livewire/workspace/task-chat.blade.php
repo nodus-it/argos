@@ -168,6 +168,18 @@
                         @error('newBaseBranch') <small class="t-err">{{ $message }}</small> @enderror
                         <small class="muted">{{ __('workspaces.task.base_branch_help') }}</small>
                     </label>
+                    @if (count($configOptions) > 1)
+                    <label class="ws-field">
+                        <span>{{ __('config_repositories.label') }}</span>
+                        <select class="ws-select" wire:model="newConfig" data-testid="new-config">
+                            <option value="">{{ __('config_repositories.inherit_workspace', ['name' => $workspaceConfig ?? __('config_repositories.off')]) }}</option>
+                            @foreach ($configOptions as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        <small class="muted">{{ __('config_repositories.task_help') }}</small>
+                    </label>
+                    @endif
                     @if ($canAutoMerge)
                     <label class="ws-inline">
                         <input type="checkbox" wire:model="newAutoMerge" data-testid="new-auto-merge">

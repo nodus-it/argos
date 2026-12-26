@@ -19,6 +19,7 @@ use App\Services\Git\RepositoryFetcher;
 use App\Services\OAuth\ConnectedAccountService;
 use App\Services\OAuth\TokenRefresher;
 use App\Services\Workspace\AutoSettings;
+use App\Services\Workspace\ConfigRepositoryService;
 use App\Services\Workspace\Environment\EnvAudit;
 use App\Services\Workspace\WorkspaceException;
 use App\Services\Workspace\WorkspaceSetupService;
@@ -89,7 +90,7 @@ final class WorkspaceForm
 
                 Tab::make(__('workspaces.settings.tabs.automation'))
                     ->icon('heroicon-o-bolt')
-                    ->schema([self::automationSection()]),
+                    ->schema([self::claudeSection(), self::automationSection()]),
             ]);
     }
 
@@ -683,6 +684,23 @@ final class WorkspaceForm
                     ->numeric()->integer()->minValue(1)->maxValue(365)
                     ->default(14)
                     ->required(),
+            ]);
+    }
+
+    /** What Claude gets in every task besides the project's own instructions. */
+    public static function claudeSection(): Section
+    {
+        return Section::make(__('workspace_form.sections.claude'))
+            ->description(__('workspace_form.sections.claude_description'))
+            ->icon('heroicon-o-book-open')
+            ->aside()
+            ->schema([
+                Select::make('config_repository')
+                    ->label(__('config_repositories.label'))
+                    ->helperText(__('config_repositories.workspace_help'))
+                    ->options(fn (): array => app(ConfigRepositoryService::class)->options())
+                    ->placeholder(fn (): string => __('config_repositories.inherit', ['name' => app(ConfigRepositoryService::class)->default()->name ?? __('config_repositories.off')]))
+                    ->native(false),
             ]);
     }
 

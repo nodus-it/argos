@@ -53,7 +53,7 @@ class TaskService
      * @param  bool  $automated  an auto-task (AutoTaskDriver): it may run
      *                           in bypass mode — it is isolated in the container
      *                           and nobody is there to answer approvals
-     * @param  array{base_branch?: string|null, external_ref?: array<string, mixed>|null, origin?: TaskOrigin, kind?: TaskKind, parent_task_id?: string|null, auto_merge?: bool}  $options
+     * @param  array{base_branch?: string|null, external_ref?: array<string, mixed>|null, origin?: TaskOrigin, kind?: TaskKind, parent_task_id?: string|null, auto_merge?: bool, callback_url?: string|null, config_repository?: string|null}  $options
      */
     public function create(Workspace $workspace, User $by, AgentCredential $agent, string $title, ?string $model = null, PermissionMode $mode = PermissionMode::Default, bool $automated = false, array $options = []): Task
     {
@@ -68,6 +68,7 @@ class TaskService
 
         $ref = $options['external_ref'] ?? null;
         $baseBranch = $options['base_branch'] ?? null;
+        $config = app(ConfigRepositoryService::class)->resolve($workspace, $options['config_repository'] ?? null);
 
         $task = new Task;
         $task->forceFill([
@@ -86,6 +87,7 @@ class TaskService
             'base_branch' => $baseBranch !== null && $baseBranch !== '' ? $baseBranch : $workspace->default_branch,
             'external_ref' => $ref,
             'callback_url' => $options['callback_url'] ?? null,
+            'config_repository_id' => $config?->id,
             'permission_mode' => $mode,
             'model' => $model ?? $agent->default_model ?? ModelCatalog::DEFAULT,
             'last_seq' => 0,

@@ -21,6 +21,7 @@ use App\Models\Workspace;
 use App\Services\Workspace\AgentPool;
 use App\Services\Workspace\AutoSettings;
 use App\Services\Workspace\AutoTaskDriver;
+use App\Services\Workspace\ConfigRepositoryService;
 use App\Services\Workspace\ModelCatalog;
 use App\Services\Workspace\PullRequestService;
 use App\Services\Workspace\ReviewCommentService;
@@ -107,6 +108,9 @@ class TaskChat extends Component
     private ?string $issueError = null;
 
     public string $newBaseBranch = '';
+
+    /** Shared configuration: null = as the workspace, `off` or an id. */
+    public ?string $newConfig = null;
 
     /** The pull request merges itself once the pipeline is green. */
     public bool $newAutoMerge = false;
@@ -266,6 +270,7 @@ class TaskChat extends Component
                 'model' => $this->newModel,
                 'mode' => $this->newMode,
                 'base_branch' => $this->newBaseBranch,
+                'config_repository' => $this->newConfig,
                 'issue' => $issue,
                 'parent_id' => $this->newParentId,
                 'auto_merge' => $this->newAutoMerge && $this->canAutoMerge(),
@@ -278,7 +283,7 @@ class TaskChat extends Component
             $this->creating = false;
             // Started from an issue or as a follow-up: prefill, never send — the person reviews it.
             $this->draft = $started['draft'];
-            $this->reset('newTitle', 'newPrompt', 'newAuto', 'newPlan', 'newShip', 'newMaxFixRounds', 'newIssue', 'newIssueQuery', 'newBaseBranch', 'newParentId', 'newAutoMerge');
+            $this->reset('newTitle', 'newPrompt', 'newAuto', 'newPlan', 'newShip', 'newMaxFixRounds', 'newIssue', 'newIssueQuery', 'newBaseBranch', 'newParentId', 'newAutoMerge', 'newConfig');
             $this->announceTask();
         });
     }
@@ -752,6 +757,8 @@ class TaskChat extends Component
             'issueResults' => $this->creating && $this->newIssueQuery !== '' ? $this->issueOptions($this->newIssueQuery) : [],
             'issueError' => $this->issueError,
             'canAutoMerge' => $this->creating && $this->canAutoMerge(),
+            'configOptions' => $this->creating ? app(ConfigRepositoryService::class)->options() : [],
+            'workspaceConfig' => $this->creating ? app(ConfigRepositoryService::class)->ofWorkspace($this->workspace())?->name : null,
             'chosenIssue' => $this->creating && $this->newIssue !== null ? ($this->issueOptions($this->newIssue, 200)[$this->newIssue] ?? '#'.$this->newIssue) : null,
             'busy' => $task !== null && $task->session_status->isBusy(),
             'user' => $this->user(),

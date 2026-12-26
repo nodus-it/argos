@@ -35,6 +35,7 @@ class TaskCreate extends Tool
             'plan' => $schema->string()->description('off = implement right away, auto = plan then continue, approve = plan then wait for approval (default: workspace setting)')->nullable(),
             'ship' => $schema->string()->description('pr, draft_pr or none (default: workspace setting)')->nullable(),
             'callback_url' => $schema->string()->description('URL that gets a JSON POST whenever the task\'s status changes (working, waiting, finished, failed, closed, cancelled)')->nullable(),
+            'config_repository' => $schema->string()->description('Shared configuration for Claude: name or id of one, or "off" (default: workspace setting)')->nullable(),
             'auto_merge' => $schema->boolean()->description('Merge the pull request on its own once the pipeline is green and reviews allow it (provider auto-merge)')->nullable(),
         ];
     }
@@ -52,6 +53,7 @@ class TaskCreate extends Tool
             'plan' => 'nullable|in:off,auto,approve',
             'ship' => 'nullable|in:pr,draft_pr,none',
             'auto_merge' => 'nullable|boolean',
+            'config_repository' => 'nullable|string|max:80',
         ]);
 
         return $this->attempt(function () use ($request): Response {
@@ -69,6 +71,7 @@ class TaskCreate extends Tool
                 'issue' => $issue,
                 'auto_merge' => (bool) $request->get('auto_merge'),
                 'callback_url' => $request->get('callback_url'),
+                'config_repository' => $request->get('config_repository'),
             ], ['plan' => $request->get('plan'), 'ship' => $request->get('ship')], TaskOrigin::Mcp);
 
             return $this->taskJson($task);

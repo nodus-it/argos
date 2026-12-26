@@ -9,6 +9,8 @@ return [
     'model_label_plural' => 'Workspaces',
 
     'sections' => [
+        'claude' => 'Claude',
+        'claude_description' => 'What Claude gets in the tasks of this workspace besides the project\'s own instructions.',
         'automation' => 'Automation',
         'automation_description' => 'Defaults for automatic tasks in this workspace: started from the UI, the API, MCP or an issue, they plan, implement, check the quality gates and ship without a human. Each run can override them. Empty fields use the installation defaults.',
         'platform' => 'Platform',

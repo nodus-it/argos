@@ -77,6 +77,20 @@ describe('TaskSession', () => {
         await session.stop();
     });
 
+    it('adds the shared configuration to the project\'s', async () => {
+        const config = join(dir, '.argos', 'config');
+        mkdirSync(join(config, 'plugin', 'skills'), { recursive: true });
+        writeFileSync(join(config, 'CLAUDE.md'), 'Write tests.');
+        const { session, queries } = make(echo);
+        session.start();
+        await waitFor(() => ofType('session.started').length === 1);
+
+        const options = queries[0]!.options;
+        expect((options.systemPrompt as { append: string }).append).toMatch(/^Several humans may write in this task\.\n\n[^]*Write tests\.$/);
+        expect(options.plugins).toEqual([{ type: 'local', path: join(config, 'plugin') }]);
+        await session.stop();
+    });
+
     it('commits as the task owner when a git author is given', async () => {
         const { session, queries } = make(echo, { gitAuthor: { name: 'Ada Lovelace', email: 'ada@example.com' } });
         session.start();
