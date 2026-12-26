@@ -66,7 +66,7 @@ gates_safe_gate() {
     case "${1:-}" in
         artisan|pint|pest|phpunit|phpstan|migrations|debug_code|test_presence) printf '%s' "$1" ;;
         *)
-            if [[ ! "${1:-}" =~ ^[a-z_]{1,32}$ ]] || ! project_gates_names | grep -qxF -- "$1"; then
+            if [[ ! "${1:-}" =~ ^[a-z_]{1,32}$ ]] || ! grep -qxF -- "$1" < <(project_gates_names); then
                 echo "run-gates: unknown gate" >&2
                 exit 2
             fi

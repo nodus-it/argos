@@ -39,10 +39,13 @@ project_gates_script() {
 # project_gates_compose_dirs: Folders with a Compose stack, at most three deep.
 # Output: NUL-separated absolute paths.
 project_gates_compose_dirs() {
-    find "${QUALITY_DIR:-/workspace}" -maxdepth 4 \
+    local file
+    while IFS= read -r -d '' file; do
+        printf '%s\0' "${file%/*}"
+    done < <(find "${QUALITY_DIR:-/workspace}" -maxdepth 4 \
         \( -name vendor -o -name node_modules -o -name .git -o -name .agent \) -prune -o \
         -type f \( -name compose.yml -o -name compose.yaml -o -name docker-compose.yml -o -name docker-compose.yaml \) \
-        -printf '%h\0' | sort -zu
+        -print0) | sort -zu
 }
 
 # project_gates_names: Names of the gates that apply to this checkout.
