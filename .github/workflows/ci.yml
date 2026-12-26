@@ -33,6 +33,7 @@ jobs:
             worker/tests/run-tests.sh \
             worker/tests/run-bats.sh \
             worker/lib/*.sh \
+            .tools/docker/app/smoke-test.sh \
             .tools/install.sh \
             .tools/tests/run-bats.sh \
             .tools/bin/dev-reload.sh \
@@ -179,6 +180,9 @@ jobs:
 
       - name: Build app image (target app, no push)
         run: docker build -t argos-app:ci -f .tools/docker/app/Dockerfile --target app .
+
+      - name: Smoke-test the app image (MCP endpoint, gd)
+        run: .tools/docker/app/smoke-test.sh argos-app:ci
 
       - name: Build worker stack image (php-8.4)
         run: docker build -t argos-stack:php-8.4 -f .tools/docker/worker/stacks/Dockerfile.php-8.4 .
