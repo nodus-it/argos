@@ -216,4 +216,20 @@ describe('setup runner', () => {
         expect(result).toEqual({ code: 3, output: 'one\ntwo\nthree\n' });
         rmSync(dir, { recursive: true, force: true });
     });
+
+    it('runs the setup once more after a segmentation fault, and only once', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'argos-setup-'));
+        const script = join(dir, 'setup.sh');
+        writeFileSync(script, '#!/usr/bin/env bash\necho run >> runs\n[[ "$(wc -l < runs)" -ge "${SUCCEEDS_AT}" ]] || exit 139\n', { mode: 0o755 });
+
+        const recovered = await setupRunner(script, layoutFor(dir))(dir, { SUCCEEDS_AT: '2' }, 10_000);
+        rmSync(join(dir, 'runs'));
+        const crashing = await setupRunner(script, layoutFor(dir))(dir, { SUCCEEDS_AT: '9' }, 10_000);
+
+        expect(recovered.code).toBe(0);
+        expect(recovered.output).toContain('once more');
+        expect(crashing.code).toBe(139);
+        expect(readFileSync(join(dir, 'runs'), 'utf8')).toBe('run\nrun\n');
+        rmSync(dir, { recursive: true, force: true });
+    });
 });

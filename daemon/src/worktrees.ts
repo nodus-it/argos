@@ -195,22 +195,37 @@ export const SETUP_TIMEOUT_MS = 30 * 60_000;
  * caches are shared across tasks.
  */
 export function setupRunner(script: string, layout: Layout): SetupScript {
-    return (dir, env, timeoutMs) =>
-        new Promise((resolve) => {
-            const childEnv = { ...strippedEnv(), ...cacheEnv(layout), ...env };
-            // stdout and stderr in the order they arrive: the log's tail must hold the failing step.
-            const chunks: string[] = [];
-            const child = spawn(script, [], { cwd: dir, env: childEnv });
-            child.stdout.setEncoding('utf8').on('data', (chunk: string) => chunks.push(chunk));
-            child.stderr.setEncoding('utf8').on('data', (chunk: string) => chunks.push(chunk));
-            const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
-            child.on('error', (error) => {
-                clearTimeout(timer);
-                resolve({ code: 1, output: `${chunks.join('')}${error.message}\n` });
-            });
-            child.on('close', (code) => {
-                clearTimeout(timer);
-                resolve({ code: code ?? 1, output: chunks.join('') });
-            });
+    return async (dir, env, timeoutMs) => {
+        const started = Date.now();
+        const first = await runSetup(script, layout, dir, env, timeoutMs);
+        if (!first.crashed) {
+            return { code: first.code, output: first.output };
+        }
+        const second = await runSetup(script, layout, dir, env, Math.max(1, timeoutMs - (Date.now() - started)));
+
+        return { code: second.code, output: `${first.output}\n[setup] a process crashed (segmentation fault) — running the setup once more\n${second.output}` };
+    };
+}
+
+/** Exit code of a shell whose command died of SIGSEGV. */
+const SEGFAULT_EXIT = 139;
+
+function runSetup(script: string, layout: Layout, dir: string, env: Record<string, string>, timeoutMs: number): Promise<{ code: number; output: string; crashed: boolean }> {
+    return new Promise((resolve) => {
+        const childEnv = { ...strippedEnv(), ...cacheEnv(layout), ...env };
+        // stdout and stderr in the order they arrive: the log's tail must hold the failing step.
+        const chunks: string[] = [];
+        const child = spawn(script, [], { cwd: dir, env: childEnv });
+        child.stdout.setEncoding('utf8').on('data', (chunk: string) => chunks.push(chunk));
+        child.stderr.setEncoding('utf8').on('data', (chunk: string) => chunks.push(chunk));
+        const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+        child.on('error', (error) => {
+            clearTimeout(timer);
+            resolve({ code: 1, output: `${chunks.join('')}${error.message}\n`, crashed: false });
         });
+        child.on('close', (code, signal) => {
+            clearTimeout(timer);
+            resolve({ code: code ?? 1, output: chunks.join(''), crashed: code === SEGFAULT_EXIT || signal === 'SIGSEGV' });
+        });
+    });
 }
