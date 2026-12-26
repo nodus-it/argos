@@ -85,6 +85,8 @@ class WorkspaceProvisioner
         // A drain while the workspace was down skipped every waiting task.
         DrainSessionQueueJob::dispatch($workspace->id);
 
+        // The workspace may have been the reason a preparation failed.
+        Task::query()->where('workspace_id', $workspace->id)->where('status', TaskStatus::Preparing->value)->update(['prepare_error' => null]);
         Task::query()->where('workspace_id', $workspace->id)->where('status', TaskStatus::Preparing->value)->pluck('id')
             ->each(fn (string $id) => PrepareTaskJob::dispatch($id));
     }
@@ -118,12 +120,13 @@ class WorkspaceProvisioner
         Log::channel('argos')->warning($logMessage, ['workspace' => $workspace->slug, 'error' => $e->getMessage()]);
 
         $message = $e instanceof DaemonTransportException && $e->errorCode !== null
-            ? __('workspaces.errors.init_failed', ['code' => $e->errorCode, 'message' => $e->getMessage()])
+            ? __('workspaces.errors.init_failed', ['code' => $e->errorCode, 'message' => $e->errorCode === 'auth' ? __('workspaces.errors.repo_auth') : $e->getMessage()])
             : $e->getMessage();
 
         $workspace->forceFill([
             'status' => WorkspaceStatus::Failed,
             'status_message' => mb_substr($message, 0, 4000),
         ])->save();
+        app(TaskPreparer::class)->workspaceFailed($workspace, $e instanceof DaemonTransportException ? (string) $e->errorCode : '', $message);
     }
 }

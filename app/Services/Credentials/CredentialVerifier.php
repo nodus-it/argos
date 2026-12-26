@@ -58,11 +58,11 @@ class CredentialVerifier
 
     private function classify(Throwable $e): CredentialVerification
     {
-        $status = $this->httpStatusOf($e);
+        $status = self::httpStatusOf($e);
         $message = $this->shortMessage($e);
 
         return in_array($status, self::REJECTION_STATUSES, true)
-            ? CredentialVerification::rejected($message)
+            ? CredentialVerification::rejected($message, $status === 401)
             : CredentialVerification::unreachable($message);
     }
 
@@ -72,7 +72,7 @@ class CredentialVerifier
      * client (Illuminate RequestException, `->response`) or Saloon
      * (`->getResponse()`), so we cover both shapes.
      */
-    private function httpStatusOf(Throwable $e): ?int
+    public static function httpStatusOf(Throwable $e): ?int
     {
         if ($e instanceof RequestException) {
             return $e->response->status();

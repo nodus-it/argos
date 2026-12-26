@@ -7,6 +7,7 @@ namespace Tests\Feature\Workspace;
 use App\Broadcasting\TaskStream;
 use App\Enums\AutoTaskState;
 use App\Enums\TaskEventType;
+use App\Enums\TaskState;
 use App\Enums\TaskStatus;
 use App\Enums\WorkspaceRole;
 use App\Enums\WorkspaceStatus;
@@ -212,6 +213,54 @@ class TaskPreparationTest extends TestCase
         Livewire::actingAs($this->owner)->test(TaskChat::class, ['workspaceId' => $this->workspace->id])
             ->set('taskId', $task->id)
             ->assertSee(__('workspaces.events.prepare_failed', ['message' => 'Base branch does not exist on the remote']));
+    }
+
+    public function test_a_rejected_repository_token_is_named_and_reported(): void
+    {
+        $this->app->forgetInstance(WorkspaceDaemonClient::class);
+        $this->app->offsetUnset(WorkspaceDaemonClient::class);
+        Saloon::fake([PrepareWorktree::class => MockResponse::make(['error' => ['code' => 'auth', 'message' => 'fatal: Authentication failed']], 422)]);
+        $task = $this->preparingTask();
+
+        $this->prepare($task);
+
+        $task->refresh();
+        $this->assertSame(TaskState::Failed, $task->state());
+        $this->assertSame(__('workspaces.errors.repo_auth'), $task->prepare_error);
+        $this->assertSame(1, $this->owner->notifications()->count());
+
+        Livewire::actingAs($this->owner)->test(TaskChat::class, ['workspaceId' => $this->workspace->id])
+            ->set('taskId', $task->id)
+            ->assertSee(__('workspaces.events.prepare_renew_token'));
+    }
+
+    public function test_a_workspace_that_does_not_start_fails_its_waiting_tasks_once(): void
+    {
+        Bus::fake([ProvisionWorkspaceJob::class]);
+        $task = $this->preparingTask();
+        $this->workspace->forceFill(['status' => WorkspaceStatus::Failed])->save();
+
+        app(TaskPreparer::class)->workspaceFailed($this->workspace, 'auth', 'fatal: Authentication failed');
+
+        $this->assertSame(TaskState::Failed, $task->fresh()->state());
+        $this->assertTrue($this->prepare($task), 'A failed preparation does not start the workspace over and over.');
+        Bus::assertNotDispatched(ProvisionWorkspaceJob::class);
+
+        app(TaskPreparer::class)->retry($task->fresh(), $this->owner);
+        Bus::assertDispatched(ProvisionWorkspaceJob::class);
+    }
+
+    public function test_an_auto_task_fails_when_its_preparation_failed(): void
+    {
+        Bus::fake([PrepareTaskJob::class, AdvanceAutoTaskJob::class]);
+        $task = app(AutoTaskDriver::class)->start($this->workspace, $this->owner, $this->agent, 'Add a priority field', null, null, ['plan' => 'off']);
+        FakeWorkspaceDaemon::$prepareOutcome = 'failed';
+
+        $this->prepare($task);
+        app(AutoTaskDriver::class)->step($task->id, 'begin');
+
+        $this->assertSame(AutoTaskState::Failed, $task->fresh()->auto_state);
+        $this->assertSame('Base branch does not exist on the remote', $task->fresh()->auto_message);
     }
 
     public function test_a_failed_preparation_can_be_tried_again_from_the_chat(): void

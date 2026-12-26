@@ -55,6 +55,11 @@ Schedule::command('argos:tasks:cleanup')
     ->dailyAt('03:30')
     ->withoutOverlapping();
 
+// Expired access tokens show up before someone needs them.
+Schedule::command('argos:credentials:check')
+    ->dailyAt('06:30')
+    ->withoutOverlapping();
+
 // Housekeeping: failed jobs (two weeks for a look), expired API/OAuth
 // tokens and used or expired access links.
 Schedule::command('queue:prune-failed', ['--hours' => 336])->daily()->withoutOverlapping();

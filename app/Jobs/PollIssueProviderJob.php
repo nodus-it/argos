@@ -7,6 +7,7 @@ namespace App\Jobs;
 use App\Enums\TaskProviderMode;
 use App\Enums\TaskProviderSyncStatus;
 use App\Models\TaskProviderBinding;
+use App\Services\Credentials\ProviderCredentialService;
 use App\Services\IssueTracker\DTO\ExternalIssue;
 use App\Services\IssueTracker\IssueIngestService;
 use App\Services\IssueTracker\IssueTrackerRegistry;
@@ -71,6 +72,7 @@ final class PollIssueProviderJob implements ShouldQueue
                 'error' => $e->getMessage(),
             ]);
 
+            app(ProviderCredentialService::class)->noteFailure($binding, $e);
             $binding->last_error = $e->getMessage();
             $binding->save();
         }

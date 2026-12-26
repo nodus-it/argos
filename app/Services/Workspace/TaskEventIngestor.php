@@ -163,6 +163,9 @@ class TaskEventIngestor
             if ($task !== null && in_array('prepare.completed', array_column($events, 'type'), true)) {
                 $this->followUp('prepared', fn () => app(TaskPreparer::class)->afterPrepared($task));
             }
+            if ($task !== null && in_array('prepare.failed', array_column($events, 'type'), true) && $task->prepare_error !== null) {
+                $this->followUp('prepare failed', fn () => app(TaskPreparer::class)->afterFailed($task));
+            }
             if ($task?->auto_state !== null) {
                 $this->followUp('auto', fn () => app(AutoTaskDriver::class)->onTaskEvents($task, $outgoing));
             }

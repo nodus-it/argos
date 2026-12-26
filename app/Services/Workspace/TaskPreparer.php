@@ -14,7 +14,9 @@ use App\Jobs\Workspace\AdvanceAutoTaskJob;
 use App\Jobs\Workspace\PrepareTaskJob;
 use App\Models\Task;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Services\Worker\WorkerSidecarManager;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -34,6 +36,7 @@ class TaskPreparer
         private readonly WorkerSidecarManager $sidecars,
         private readonly TaskEnvironment $environment,
         private readonly WorkspaceService $workspaces,
+        private readonly WorkspaceNotifier $notifier,
     ) {}
 
     /**
@@ -42,7 +45,7 @@ class TaskPreparer
      */
     public function prepare(Task $task): bool
     {
-        if ($task->status !== TaskStatus::Preparing) {
+        if ($task->status !== TaskStatus::Preparing || $task->prepare_error !== null) {
             return true;
         }
 
@@ -90,7 +93,7 @@ class TaskPreparer
         return match ($type) {
             'prepare.step' => ['kind' => 'prepare_step', 'step' => (string) ($data['step'] ?? '')],
             'prepare.completed' => $this->completed($task, $data),
-            'prepare.failed' => ['kind' => 'prepare_failed', 'message' => mb_substr((string) ($data['message'] ?? ''), 0, 2000)],
+            'prepare.failed' => $this->markFailed($task, (string) ($data['code'] ?? ''), (string) ($data['message'] ?? '')),
             default => null,
         };
     }
@@ -105,7 +108,26 @@ class TaskPreparer
             return;
         }
 
+        $task->forceFill(['prepare_error' => null])->save();
         PrepareTaskJob::dispatch($task->id);
+    }
+
+    /** The workspace did not come up: its waiting tasks stop waiting and say why. */
+    public function workspaceFailed(Workspace $workspace, string $code, string $message): void
+    {
+        Task::query()->where('workspace_id', $workspace->id)->where('status', TaskStatus::Preparing->value)->whereNull('prepare_error')->get()
+            ->each(fn (Task $task) => $this->failed($task, $code, $message));
+    }
+
+    /** After a failure was stored: tell the task's people and end a waiting automatic run. */
+    public function afterFailed(Task $task): void
+    {
+        $workspace = $task->workspace;
+        $this->notifier->notify($workspace, $task, 'error', __('workspaces.notifications.prepare_failed', ['task' => $task->title]), (string) $task->prepare_error);
+        $this->notifier->summaryChanged($workspace, $task);
+        if ($task->auto_state === AutoTaskState::Queued) {
+            AdvanceAutoTaskJob::dispatch($task->id, 'begin');
+        }
     }
 
     /** After the ingest committed: let a waiting auto-task go on. */
@@ -130,6 +152,7 @@ class TaskPreparer
             'worktree_path' => is_string($data['path'] ?? null) ? $data['path'] : $task->worktree_path,
             'base_commit' => preg_match('/^[0-9a-f]{40}$/', $baseCommit) === 1 ? $baseCommit : $task->base_commit,
             'cleaned_at' => null,
+            'prepare_error' => null,
         ]);
         if ($task->status === TaskStatus::Preparing) {
             $task->status = TaskStatus::Active;
@@ -145,6 +168,24 @@ class TaskPreparer
     private function failed(Task $task, string $code, string $message): void
     {
         Log::channel('argos')->warning('Task preparation failed', ['task' => $task->id, 'code' => $code, 'error' => $message]);
-        app(TaskNoticeService::class)->systemNotice($task, 'prepare_failed', ['message' => mb_substr($message, 0, 2000)]);
+        $notice = $this->markFailed($task, $code, $message);
+        $task->save();
+        app(TaskNoticeService::class)->systemNotice($task, 'prepare_failed', Arr::except($notice, 'kind'));
+        $this->afterFailed($task);
+    }
+
+    /**
+     * @return array{kind: string, code: string, message: string} payload of the notice
+     */
+    private function markFailed(Task $task, string $code, string $message): array
+    {
+        $readable = match ($code) {
+            'auth' => __('workspaces.errors.repo_auth'),
+            'network' => __('workspaces.errors.repo_network'),
+            default => mb_substr($message, 0, 2000),
+        };
+        $task->prepare_error = $readable !== '' ? $readable : $code;
+
+        return ['kind' => 'prepare_failed', 'code' => $code, 'message' => $readable];
     }
 }

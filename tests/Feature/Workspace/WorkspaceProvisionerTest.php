@@ -147,7 +147,7 @@ class WorkspaceProvisionerTest extends TestCase
             $workspace->refresh();
             $this->assertSame(WorkspaceStatus::Failed, $workspace->status);
             $this->assertStringContainsString('auth', (string) $workspace->status_message);
-            $this->assertStringContainsString('Authentication failed', (string) $workspace->status_message);
+            $this->assertStringContainsString(__('workspaces.errors.repo_auth'), (string) $workspace->status_message);
         }
     }
 

@@ -119,6 +119,7 @@ return [
     ],
     'task_state' => [
         'preparing' => 'Vorbereitung',
+        'failed' => 'Fehlgeschlagen',
         'running' => 'Läuft',
         'waiting' => 'Wartet auf dich',
         'ready' => 'Bereit',

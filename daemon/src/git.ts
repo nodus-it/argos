@@ -42,7 +42,7 @@ export async function git(args: string[], cwd: string, env: NodeJS.ProcessEnv = 
 }
 
 /** Credential problems, shared by fetch/clone and push classification. */
-export const AUTH_FAILURE = /authentication failed|could not read username|permission|access denied|403|401|invalid username or password|terminal prompts disabled/;
+export const AUTH_FAILURE = /authentication failed|could not read username|permission|access denied|403|401|invalid username or password|terminal prompts disabled|repository (?:'[^']*' )?not found|project you were looking for could not be found/;
 
 /** Connectivity problems, shared by fetch/clone and push classification. */
 export const NETWORK_FAILURE = /could not resolve host|connection timed out|connection refused|network is unreachable|failed to connect|operation timed out|ssl/;

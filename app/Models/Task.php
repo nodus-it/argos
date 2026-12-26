@@ -38,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $parent_task_id
  * @property string $title
  * @property TaskStatus $status
+ * @property string|null $prepare_error
  * @property SessionStatus $session_status
  * @property AutoTaskState|null $auto_state
  * @property array{plan: string, ship: string, max_fix_rounds: int, max_turns: int, max_cost_usd: float, max_minutes: int}|null $auto_config
@@ -100,6 +101,7 @@ class Task extends Model implements DemoTarget
         'parent_task_id',
         'title',
         'status',
+        'prepare_error',
         'session_status',
         'permission_mode',
         'model',
@@ -200,7 +202,7 @@ class Task extends Model implements DemoTarget
         }
 
         return match ($this->status) {
-            TaskStatus::Preparing => TaskState::Preparing,
+            TaskStatus::Preparing => $this->prepare_error === null ? TaskState::Preparing : TaskState::Failed,
             TaskStatus::Done => TaskState::Done,
             TaskStatus::Cancelled => TaskState::Cancelled,
             TaskStatus::PrOpen, TaskStatus::Active => match (true) {

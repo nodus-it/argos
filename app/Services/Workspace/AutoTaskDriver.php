@@ -216,7 +216,7 @@ class AutoTaskDriver
         }
 
         $workspace = $task->workspace;
-        if ($workspace->status !== WorkspaceStatus::Running) {
+        if ($workspace->status !== WorkspaceStatus::Running && $task->prepare_error === null) {
             if (in_array($workspace->status, [WorkspaceStatus::Failed, WorkspaceStatus::Stopping], true)) {
                 $this->fail($task, __('workspaces.auto.workspace_unavailable'));
 
@@ -226,6 +226,11 @@ class AutoTaskDriver
                 $this->workspaces->start($workspace);
             }
             $this->retryUnlessExpired($task);
+        }
+        if ($task->prepare_error !== null) {
+            $this->fail($task, $task->prepare_error);
+
+            return;
         }
         if ($task->status === TaskStatus::Preparing) {
             // TaskPreparer starts this step again once the working copy is ready.
