@@ -8,6 +8,8 @@ use App\Integrations\GitLab\Requests\CommentOnMergeRequest;
 use App\Integrations\GitLab\Requests\CreateMergeRequest;
 use App\Integrations\GitLab\Requests\FindOpenMergeRequest;
 use App\Services\GitProvider\GitLabGitService;
+use Illuminate\Support\Sleep;
+use Saloon\Exceptions\Request\RequestException;
 use Saloon\Http\Faking\MockResponse;
 use Saloon\Http\Request;
 use Saloon\Laravel\Facades\Saloon;
@@ -56,6 +58,29 @@ class GitLabGitServiceTest extends TestCase
 
         $this->assertCount(2, $result);
         $this->assertSame('main', $result[0]['name']);
+    }
+
+    public function test_a_branch_gitlab_does_not_know_yet_is_retried(): void
+    {
+        Sleep::fake();
+        $unknown = MockResponse::make(['message' => ['Source branch "feature" does not exist']], 400);
+        Saloon::fake([$unknown, $unknown, MockResponse::make(['iid' => 3], 201)]);
+
+        $this->assertSame(3, (new GitLabGitService('tok'))->createPullRequest('acme', 'widget', 'My MR', '', 'feature', 'main')['iid']);
+        Saloon::assertSentCount(3);
+    }
+
+    public function test_other_merge_request_errors_fail_at_once(): void
+    {
+        Sleep::fake();
+        Saloon::fake([MockResponse::make(['message' => ['Another open merge request already exists']], 409)]);
+
+        $this->expectException(RequestException::class);
+        try {
+            (new GitLabGitService('tok'))->createPullRequest('acme', 'widget', 'My MR', '', 'feature', 'main');
+        } finally {
+            Sleep::assertNeverSlept();
+        }
     }
 
     public function test_create_pull_request_creates_merge_request(): void

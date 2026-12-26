@@ -25,6 +25,7 @@ use App\Services\GitProvider\Concerns\SummarizesPullRequests;
 use App\Services\GitProvider\Contracts\GitProviderContract;
 use App\Support\RepoUrlBuilder;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 
 class GitLabGitService implements GitProviderContract
@@ -36,6 +37,9 @@ class GitLabGitService implements GitProviderContract
 
     /** Title prefixes GitLab treats as the draft marker. */
     private const string DRAFT_PREFIX = '/^\s*(\[draft\]|\(draft\)|draft:|draft\s+-|\[wip\]|wip:)\s*/i';
+
+    /** Waits between attempts to open a merge request for a branch GitLab does not know yet. */
+    private const array BRANCH_RETRY_SECONDS = [1, 2, 3, 4];
 
     private readonly GitLabConnector $connector;
 
@@ -125,10 +129,20 @@ class GitLabGitService implements GitProviderContract
         string $baseBranch,
         array $options = [],
     ): array {
-        return $this->connector
-            ->send(new CreateMergeRequest($owner, $repo, $title, $body, $headBranch, $baseBranch, $options))
-            ->throw()
-            ->json();
+        $request = new CreateMergeRequest($owner, $repo, $title, $body, $headBranch, $baseBranch, $options);
+        $response = $this->connector->send($request);
+
+        // GitLab processes a push in the background: for a few seconds the
+        // API does not know the branch that was just pushed.
+        foreach (self::BRANCH_RETRY_SECONDS as $seconds) {
+            if ($response->successful() || preg_match('/source[ _]branch.*does not exist/i', $response->body()) !== 1) {
+                break;
+            }
+            Sleep::for($seconds)->seconds();
+            $response = $this->connector->send($request);
+        }
+
+        return $response->throw()->json();
     }
 
     public function commentOnPullRequest(
