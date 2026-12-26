@@ -29,6 +29,8 @@ return [
     ],
 
     'fields' => [
+        'commit_mode' => 'Commits',
+        'commit_mode_helper' => 'Ob Claude fertige Teile selbst committet oder das den Menschen überlässt. Beim Ausliefern wird weiterhin alles committet, was übrig ist. Gilt ab dem Start einer Sitzung.',
         'automation_user' => 'Automatik-Nutzer',
         'automation_user_helper' => 'Automatische Aufgaben über Tokens dieses Workspaces und Issue-Trigger handeln für diese Person: Sie besitzt die Aufgabe, und sie läuft auf ihrem Claude-Abo. Du kannst nur dich selbst wählen – Argos-Admins können jede Person wählen.',
         'auto_plan' => 'Plan',

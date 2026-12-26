@@ -29,6 +29,8 @@ return [
     ],
 
     'fields' => [
+        'commit_mode' => 'Commits',
+        'commit_mode_helper' => 'Whether Claude commits finished parts itself or leaves that to people. Shipping still commits whatever is left. Applies when a session starts.',
         'automation_user' => 'Automation user',
         'automation_user_helper' => 'Automatic tasks from this workspace\'s tokens and issue triggers act for this person: they own the task and it runs on their Claude subscription. You can only choose yourself — Argos admins can choose anyone.',
         'auto_plan' => 'Plan',

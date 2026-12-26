@@ -53,7 +53,7 @@ class EditWorkspaceSettings extends EditRecord
         'access' => ['auth_method', 'connected_account_id'],
         'environment' => ['worker_source', 'worker_stack_id', 'worker_services', 'worker_service_config', 'live_demo_enabled', 'composer_registries', 'worker_env'],
         'resources' => ['max_sessions', 'max_previews', 'cpu_limit', 'memory_limit_mb', 'cleanup_after_days'],
-        'automation' => ['config_repository', 'automation_user_id', 'auto_settings'],
+        'automation' => ['config_repository', 'commit_mode', 'automation_user_id', 'auto_settings'],
     ];
 
     /** @var array<string, mixed>|null */

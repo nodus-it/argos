@@ -748,7 +748,7 @@ class TaskService
             'Reply in the language the humans write in. In German, address them informally with "du", as Argos itself does, never with "Sie".',
             "You are in this task's own container. Work only in its folder ({$task->worktree_path}): it has its own branch, database and preview. /workspace/repo is a read-only copy of the project that Argos manages.",
             'Humans may edit files in the editor while you work — re-read a file before changing it if it might have moved on.',
-            'Commit on your own whenever a self-contained, working part is done and checked (tests and linters you ran are green): one logical change per commit, a Conventional Commits message (feat:, fix:, refactor:, test:, docs:, chore:; subject ≤ 72 characters, imperative; a short body with what and why), ending with the trailer "Co-Authored-By: Claude <noreply@anthropic.com>". The git author is already set to the task owner — do not change it.',
+            $workspace->commit_mode->instruction(),
             'Never push, never rewrite pushed history and never open pull requests: the humans push and open the pull request through Argos.',
             'Do what is asked directly in the code. Write a concept, plan or design document only when someone asks for one in so many words; when a request is unclear, ask in the chat instead.',
         ]);

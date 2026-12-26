@@ -171,6 +171,17 @@ class ConfigRepositoryTest extends TestCase
         Livewire::test(ListConfigRepositories::class)->assertForbidden();
     }
 
+    public function test_the_workspace_decides_whether_claude_commits(): void
+    {
+        $prompt = fn (): string => app(TaskService::class)->systemPrompt($this->taskWith(null));
+        $this->assertStringContainsString('Commit on your own', $prompt());
+
+        Livewire::test(EditWorkspaceSettings::class, ['record' => $this->workspace->getKey()])
+            ->fillForm(['commit_mode' => 'on_request'], 'automationForm')
+            ->call('saveAutomation')->assertHasNoFormErrors(form: 'automationForm');
+        $this->assertStringContainsString('Do not commit on your own', $prompt());
+    }
+
     public function test_the_workspace_settings_and_the_new_task_form_offer_them(): void
     {
         $repository = ConfigRepository::factory()->create(['name' => 'house']);

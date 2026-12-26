@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Enums\AuthMethod;
 use App\Enums\BackingService;
+use App\Enums\CommitMode;
 use App\Enums\GitProvider;
 use App\Enums\WorkerSource;
 use App\Enums\WorkspaceRole;
@@ -58,6 +59,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property int $max_sessions
  * @property int $max_previews
  * @property string|null $config_repository
+ * @property CommitMode $commit_mode
  * @property string|null $cpu_limit
  * @property int|null $memory_limit_mb
  * @property int $cleanup_after_days
@@ -110,6 +112,7 @@ class Workspace extends Model implements HasApiTokensContract
         'worker_services',
         'worker_service_config',
         'config_repository',
+        'commit_mode',
         'live_demo_enabled',
         'setup_status',
         'setup_branch',
@@ -129,6 +132,10 @@ class Workspace extends Model implements HasApiTokensContract
         'gate_baselines',
     ];
 
+    protected $attributes = [
+        'commit_mode' => 'auto',
+    ];
+
     protected $hidden = ['daemon_token', 'token'];
 
     protected function casts(): array
@@ -144,6 +151,7 @@ class Workspace extends Model implements HasApiTokensContract
             'worker_env' => 'encrypted:array',
             'worker_services' => 'array',
             'worker_service_config' => 'array',
+            'commit_mode' => CommitMode::class,
             'live_demo_enabled' => 'boolean',
             'max_sessions' => 'integer',
             'max_previews' => 'integer',

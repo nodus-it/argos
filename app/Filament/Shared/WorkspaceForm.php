@@ -8,6 +8,7 @@ use App\Enums\AuthMethod;
 use App\Enums\AutoPlanMode;
 use App\Enums\AutoShipMode;
 use App\Enums\BackingService;
+use App\Enums\CommitMode;
 use App\Enums\WorkerImageEntityStatus;
 use App\Enums\WorkerSource;
 use App\Enums\WorkspaceSetupStatus;
@@ -700,6 +701,13 @@ final class WorkspaceForm
                     ->helperText(__('config_repositories.workspace_help'))
                     ->options(fn (): array => app(ConfigRepositoryService::class)->options())
                     ->placeholder(fn (): string => __('config_repositories.inherit', ['name' => app(ConfigRepositoryService::class)->default()->name ?? __('config_repositories.off')]))
+                    ->native(false),
+                Select::make('commit_mode')
+                    ->label(__('workspace_form.fields.commit_mode'))
+                    ->helperText(__('workspace_form.fields.commit_mode_helper'))
+                    ->options(CommitMode::options())
+                    ->default(CommitMode::Auto->value)
+                    ->required()
                     ->native(false),
             ]);
     }

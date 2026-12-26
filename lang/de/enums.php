@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    'commit_mode' => [
+        'auto' => 'Claude committet selbst',
+        'on_request' => 'Nur auf Aufforderung',
+    ],
     'worker_source' => [
         'standard' => 'Standard',
         'byoi' => 'Eigenes Image (BYOI)',
