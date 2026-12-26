@@ -245,7 +245,7 @@ pushed are lost.
 
 ## Security
 
-- The workspace daemon is reachable only on the internal `argos_ws` network and
+- The workspace daemon is reachable only on the internal `argos_workspaces` network and
   only with the workspace's own token. The database and Redis of Argos are not
   on that network.
 - The Claude token of a task's owner is sent per session and kept in memory;
@@ -261,8 +261,10 @@ pushed are lost.
 - Claude's file tools work freely only inside the task's folder (and `/tmp`);
   outside it they ask for approval, and in automatic tasks they are refused.
   Shell commands are not checked.
-- Containers have unrestricted network access, including your internal network
-  as far as the Docker host reaches it.
+- Containers reach the internet only through a proxy with an allowlist; your
+  internal network and the Docker host are closed. See
+  [Network access](CONFIGURATION.md#network-access). An allowed host is still a
+  way out for data (a public Git platform, for example).
 - The editor is effectively a shell into the container: only admins and
   members get in (also checked on every request through a short-lived ticket
   traded for a cookie on the editor host); viewers read tasks and open

@@ -124,6 +124,9 @@ container (setup steps, Claude's commands, gates) and into previews:
   `packages.filamentphp.com`), **Username** (default `token`), **Token**
   (required). Argos builds one `COMPOSER_AUTH` HTTP-basic blob from them.
 - **Additional environment variables** — **Name** (required) and **Value**.
+- **Extra hosts** (not secret) — hosts the containers may reach besides the
+  built-in ones; `*.example.com` includes subdomains. They apply to all
+  workspaces, see [Network access](CONFIGURATION.md#network-access).
 
 Rules:
 

@@ -115,7 +115,7 @@ class ConfigDerivationTest extends TestCase
         $this->assertSame('argos-demo', $cfg['default_image']);
         $this->assertSame(24, $cfg['ttl_hours']);
         $this->assertSame(8080, $cfg['port']);
-        $this->assertSame('argos_edge', $cfg['network']);
+        $this->assertSame('argos_previews', $cfg['network']);
         $this->assertSame(10, $cfg['max_concurrent']);
         $this->assertSame('1.0', $cfg['cpu_limit']);
         $this->assertSame('1g', $cfg['memory_limit']);

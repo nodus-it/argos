@@ -16,6 +16,7 @@ a **task**. See [Workspaces](docs/WORKSPACES.md).
 - **One container per task:** every task runs in a container of its own with its own clone, the TypeScript workspace daemon and OpenVSCode Server; it cannot reach another task's files, repository or conversation. It starts on demand and is removed after `ARGOS_TASK_IDLE_MINUTES` without use. The workspace's container keeps the main clone, MySQL/Redis run as sidecars. A guard asks before Claude touches files outside the task's folder.
 - **Shared configuration:** instructions (`CLAUDE.md`, rules) and skills for all projects from a Git repository, chosen on three levels (installation, workspace, task), read-only and pinned per task. See [Workspace Settings](docs/WORKSPACE-SETTINGS.md#shared-configuration).
 - **Browser checks:** every task has a headless Chromium that Claude opens the app with, including console and screenshots. The workspace image grows to about 4 GB.
+- **Restricted network access:** workspace, task and preview containers reach the internet only through a proxy with an allowlist (Claude, Git platforms, package registries, the workspaces' own hosts and extra hosts from their settings); internal networks and the Docker host are closed. See [Network access](docs/CONFIGURATION.md#network-access).
 - **Commits:** a workspace decides whether Claude commits finished parts itself or only when asked.
 - **Gates of your own:** scripts in `.argos/gates/` run with the quality gates, and Docker Compose stacks are validated without starting them. See [Preparing a project](docs/PREPARE-PROJECT.md#gates-of-your-own).
 - **Honest gate results:** a gate result is marked as outdated once files changed since the run, and gates that checked nothing are named instead of counting as green.
@@ -32,7 +33,7 @@ a **task**. See [Workspaces](docs/WORKSPACES.md).
 - **Automatic tasks:** plan (off / automatic / wait for approval), implement, check the gates, fix failures and ship — started from the UI, the REST API, MCP or a matching issue of a connected tracker.
 - **Ship:** *Commit & PR* (or `/ship`) commits as the shipping person, pushes with the workspace's repo access and opens or updates the pull request; Claude drafts the commit message.
 - **REST API and MCP (breaking):** `/api/v1/workspaces` (read; create with `workspaces:write` on an admin's API client), `/api/v1/workspaces/{ws}/tasks`, `/api/v1/tasks/{task}/…` (message, plan decision, pause / resume, ship, ticket comments); tasks report kind, pull request checks / review / conflicts and auto-merge. Abilities `workspaces:read`, `workspaces:write`, `tasks:read`, `tasks:write`; MCP tools `workspace_*` and `task_*`.
-- **Realtime and operations:** Laravel Reverb joins the stack (`reverb` service, `ARGOS_REVERB_APP_SECRET`); the `argos_ws` network connects the manager with workspace containers; idle stop and an orphan sweep for containers.
+- **Realtime and operations:** Laravel Reverb joins the stack (`reverb` service, `ARGOS_REVERB_APP_SECRET`); the `argos_workspaces` network connects the manager with workspace containers; idle stop and an orphan sweep for containers.
 - **Removed (breaking):** the phase worker and its task UI, the Codex agent, demo access modes (previews are members-only), the media library.
 
 Fixed since the last pre-release:
@@ -55,6 +56,14 @@ update mode does — since it adds the `argos-fpm` volume (PHP-FPM now listens o
 unix socket only) and points uploads and logs at the `argos-data` volume
 (`/data/files`, `/data/logs`). The app image runs **PHP 8.5**.
 
+The compose file also adds the `egress` service, the `argos-egress` volume and
+the internal networks `argos_workspaces` and `argos_previews`; they replace
+`argos_ws` and `argos_edge`, which can be removed. Containers now reach only
+hosts on the allowlist: name what your projects need beyond it in the workspace
+settings or `ARGOS_EGRESS_ALLOW`, or set `ARGOS_EGRESS=open`. Running workspaces
+are stopped by the update and start on the new network when opened; previews
+have to be started again.
+
 New environment variables:
 
 | Variable | Required | Default | Purpose |
@@ -68,6 +77,7 @@ New environment variables:
 | `LOG_LEVEL` | no | `info` | Log level of app, queue, scheduler and Reverb (was `debug`). |
 | `ARGOS_WORKSPACE_PIDS_LIMIT`, `ARGOS_WORKSPACE_SIDECAR_MEMORY` | no | `4096`, `1g` | Process limit of a workspace container, memory of its MySQL/Redis sidecars. |
 | `ARGOS_WORKSPACE_COLLABORATION`, `ARGOS_WORKSPACE_MAX_ACTIVE`, `ARGOS_WORKSPACE_IDLE_MINUTES`, `ARGOS_TASK_IDLE_MINUTES`, `ARGOS_WORKSPACE_CPUS`, `ARGOS_WORKSPACE_MEMORY`, `ARGOS_WORKSPACE_EDITOR_COOKIE_HOURS`, `ARGOS_WORKSPACE_PR_SYNC_MINUTES`, `ARGOS_WORKSPACE_UPLOAD_MAX_MB`, `ARGOS_OPENVSCODE_VERSION` | no | see [Configuration](docs/CONFIGURATION.md) | Workspace limits and timings. |
+| `ARGOS_EGRESS`, `ARGOS_EGRESS_ALLOW` | no | `allowlist`, *(empty)* | What containers may reach outside. |
 | `ARGOS_AUTO_PLAN`, `ARGOS_AUTO_SHIP`, `ARGOS_AUTO_MAX_FIX_ROUNDS`, `ARGOS_AUTO_MAX_TURNS`, `ARGOS_AUTO_MAX_COST_USD`, `ARGOS_AUTO_MAX_MINUTES` | no | see [Configuration](docs/CONFIGURATION.md) | Defaults for automatic tasks. |
 
 No longer read: `ARGOS_MEM_LIMIT`, `ARGOS_CPU_LIMIT` (now `ARGOS_WORKSPACE_MEMORY` / `ARGOS_WORKSPACE_CPUS`), `ARGOS_PREVIEW_BASIC_PASSWORD`, `ARGOS_CONCEPT_MAX_TURNS_DEFAULT`, `ARGOS_MAX_TURNS_DEFAULT`, `MEDIA_DISK`, `SEED_CODEX_AUTH_JSON_B64` — remove them from `.env`.

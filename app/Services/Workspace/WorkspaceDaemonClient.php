@@ -12,7 +12,7 @@ use App\Models\Workspace;
 
 /**
  * Resolves the daemon endpoint of a workspace or of one of its tasks
- * (container name on the argos_ws network + bearer token) and hands out the
+ * (container name on the workspace network + bearer token) and hands out the
  * transport for it. Every task has a container of its own; the workspace's
  * container keeps the main clone and everything that belongs to no task.
  */

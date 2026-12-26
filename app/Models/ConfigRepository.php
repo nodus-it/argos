@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Workspace\EgressPolicy;
 use Database\Factories\ConfigRepositoryFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -36,6 +37,12 @@ class ConfigRepository extends Model
     protected $fillable = ['name', 'repo_url', 'branch', 'token', 'is_default'];
 
     protected $hidden = ['token'];
+
+    protected static function booted(): void
+    {
+        // Its host has to be on the proxy's allowlist before a task fetches it.
+        static::saved(fn () => app(EgressPolicy::class)->sync());
+    }
 
     protected function casts(): array
     {

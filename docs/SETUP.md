@@ -317,8 +317,10 @@ subscription and starting a task.
 [Workspaces](WORKSPACES.md) need, on top of the stack described above:
 
 - the `reverb` service (live updates; part of the compose file),
-- the `argos_ws` Docker network (created by compose) — workspace containers,
+- the `argos_workspaces` Docker network (created by compose) — workspace containers,
   the manager, nginx and Traefik share it; db and Redis do not,
+- the `egress` service, the containers' only way to the internet (see
+  [Network access](CONFIGURATION.md#network-access)),
 - wildcard DNS for `code-<workspace>.<base-domain>` and
   `demo-<workspace>-<task>.<base-domain>` (the same base domain as previews).
 

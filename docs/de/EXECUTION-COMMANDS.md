@@ -53,7 +53,7 @@ läuft als Nicht-Root-Benutzer `agent` (uid 1000) und hat **keinen
 Docker-Socket**.
 
 ```
-docker run -d --name argos-ws-<slug> --hostname argos-ws-<slug> --network argos_ws \
+docker run -d --name argos-ws-<slug> --hostname argos-ws-<slug> --network argos_workspaces \
   --restart unless-stopped --label argos.workspace=<slug> \
   --cpus <workspace cpu_limit | argos.workspaces.cpus> \
   --memory <workspace memory_limit_mb | argos.workspaces.memory> \
@@ -66,6 +66,7 @@ docker run -d --name argos-ws-<slug> --hostname argos-ws-<slug> --network argos_
   -e ARGOS_DAEMON_TOKEN=… -e ARGOS_EVENTS_URL=… -e ARGOS_REPO_CREDENTIAL_URL=… \
   -e ARGOS_DAEMON_PORT=7777 -e ARGOS_EDITOR_PORT=3000 \
   -e APP_KEY=<fixed dummy> \
+  -e HTTP_PROXY=http://egress:3128 -e HTTPS_PROXY=… -e NO_PROXY=… -e NODE_USE_ENV_PROXY=1 \
   [DB_HOST/REDIS_HOST… when backing services are on] \
   [workspace env: COMPOSER_AUTH + the workspace's custom secrets] \
   <workspace-image>
@@ -251,7 +252,7 @@ docker compose -p <slug> \
 Das **Override** (`override.yml`, pro Demo von `DemoComposeBuilder` erzeugt)
 enthält keine Host-`ports:` und keine Traefik-Labels — das Routing läuft über
 den File-Provider. Es mountet den Worktree der Aufgabe am `workspace_mount` des
-Vertrags, tritt dem gemeinsamen Netzwerk `argos_edge` unter dem Demo-Alias bei,
+Vertrags, tritt dem gemeinsamen Netzwerk `argos_previews` unter dem Demo-Alias bei,
 setzt `APP_URL`/`ASSET_URL` fest auf die öffentliche URL, injiziert einen
 Wegwerf-`APP_KEY` und ein `SESSION_COOKIE` pro Demo, setzt `ARGOS_DEMO=1` und
 begrenzt CPU/Arbeitsspeicher anhand von `argos.preview.*`.

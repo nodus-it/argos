@@ -127,6 +127,6 @@ A preview leaves the **Live** state by
 | `ARGOS_PREVIEW_MAX_CONCURRENT` | `10` | Cap on simultaneously running previews (`0` disables). |
 | `ARGOS_PREVIEW_BASE_DOMAIN` | derived from `APP_URL` | Base domain previews are served under. |
 
-Previews need a Traefik edge with the shared `argos_edge` network and a
+Previews need a Traefik edge with the shared `argos_previews` network and a
 wildcard-capable base domain. Without that infrastructure, turn them off with
 `ARGOS_PREVIEW_ENABLED=false`. All settings: [Configuration](CONFIGURATION.md#live-previews).

@@ -91,6 +91,8 @@ return [
         'composer_registry_host_label' => 'Host',
         'composer_registry_username_label' => 'Username',
         'composer_registry_token_label' => 'Token',
+        'egress_hosts_label' => 'Extra hosts',
+        'egress_hosts_helper' => 'Containers reach the internet through a proxy that lets only known hosts through: Claude, the Git platforms, the usual package registries, this repository and the Composer registries above. Name what the project needs beyond that. *.example.com includes subdomains. The list applies to all workspaces of this installation.',
         'worker_env_label' => 'Additional environment variables',
         'worker_env_helper' => 'Arbitrary name/value pairs (DB credentials, API keys, …). Stored encrypted and injected into the worker and the demo. A hand-written COMPOSER_AUTH variable overrides the generated one.',
         'worker_env_add' => 'Add variable',

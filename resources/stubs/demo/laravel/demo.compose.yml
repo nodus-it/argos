@@ -1,10 +1,10 @@
 # Argos built-in default demo contract (compose) for Laravel repos without a
 # .argos/demo.compose.yml. The deployer substitutes __ARGOS_DEMO_IMAGE__ with
 # the content-hashed runtime tag (DemoImageBuilder) and layers its override on
-# top (workspace mount, argos_edge alias, resource limits).
+# top (workspace mount, the preview network alias, resource limits).
 #
 # `app` and `db` share a private `demo-internal` network; the override merges
-# argos_edge onto `app` additively so Traefik can reach it while app<->db keeps
+# the preview network onto `app` additively so Traefik can reach it while app<->db keeps
 # working. Do NOT add host `ports:` or Traefik labels.
 services:
   app:

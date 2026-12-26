@@ -41,8 +41,10 @@ class WorkerSidecarManager
         $label = ['--label', self::WORKSPACE_LABEL.'='.$workspace->slug];
 
         $this->stopWorkspaceContainers($workspace);
-        if (! $this->networkExists($network)) {
-            $this->mustRun(['docker', 'network', 'create', ...$label, $network], 30);
+        // Internal: the workspace must not get around the egress proxy here.
+        if (! $this->internalNetworkExists($network)) {
+            $this->runQuietly(['docker', 'network', 'rm', $network], 30);
+            $this->mustRun(['docker', 'network', 'create', '--internal', '-o', 'com.docker.network.bridge.inhibit_ipv4=true', ...$label, $network], 30);
         }
 
         $containers = [];
@@ -168,13 +170,13 @@ class WorkerSidecarManager
         return 'ws_'.$workspace->slug.'_svc';
     }
 
-    private function networkExists(string $network): bool
+    private function internalNetworkExists(string $network): bool
     {
-        $process = $this->newProcess(['docker', 'network', 'inspect', $network]);
+        $process = $this->newProcess(['docker', 'network', 'inspect', '-f', '{{.Internal}}', $network]);
         $process->setTimeout(15);
         $process->run();
 
-        return $process->isSuccessful();
+        return $process->isSuccessful() && trim($process->getOutput()) === 'true';
     }
 
     /**

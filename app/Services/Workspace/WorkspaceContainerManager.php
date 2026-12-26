@@ -91,7 +91,8 @@ class WorkspaceContainerManager
     {
         $process = $this->newProcess([
             'docker', 'run', '--rm',
-            '--network', (string) config('argos.workspaces.network', 'argos_ws'),
+            '--network', (string) config('argos.workspaces.network'),
+            ...$this->envArgs(app(EgressPolicy::class)->proxyEnv()),
             '--label', $this->label($task->workspace),
             '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
             ...$this->mount($task->workspace->volumeName(), '/argos', '.argos'),
@@ -207,7 +208,7 @@ class WorkspaceContainerManager
             'docker', 'run', '-d',
             '--name', $name,
             '--hostname', $name,
-            '--network', (string) config('argos.workspaces.network', 'argos_ws'),
+            '--network', (string) config('argos.workspaces.network'),
             '--restart', 'unless-stopped',
             '--label', $this->label($workspace),
             // The workspace's own limits (settings → Resources) win over the installation default.
@@ -225,12 +226,21 @@ class WorkspaceContainerManager
             // workspace volume holds nothing this key protects.
             '-e', 'APP_KEY=base64:QXJnb3NXb3JrZXJEdW1teUtleU5vU2VjcmV0c0hlcmU=',
         ];
-        foreach ([...$sidecars->env, ...app(EnvironmentResolver::class)->resolve($workspace)] as $key => $value) {
+        foreach ([...$sidecars->env, ...app(EnvironmentResolver::class)->resolve($workspace), ...app(EgressPolicy::class)->workspaceEnv($workspace)] as $key => $value) {
             $cmd[] = '-e';
             $cmd[] = "{$key}={$value}";
         }
 
         return $cmd;
+    }
+
+    /**
+     * @param  array<string, string>  $env
+     * @return list<string>
+     */
+    private function envArgs(array $env): array
+    {
+        return array_merge(...array_map(fn (string $k, string $v): array => ['-e', $k.'='.$v], array_keys($env), array_values($env)));
     }
 
     /** @return list<string> */

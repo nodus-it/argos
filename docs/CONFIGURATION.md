@@ -129,7 +129,7 @@ guarded by the workspace gate (members only). On by default at the platform leve
 (*Enable live demo* / `live_demo_enabled`, on for new workspaces) is the real gate per workspace. See [Previews](LIVE-DEMOS.md).
 Base domain + scheme **derive from `APP_URL`** — override only for a demo
 domain different from the app. Requires wildcard DNS `*.<host>` resolving to
-this host (and the Traefik + `argos_edge` preview infra).
+this host (and the Traefik + `argos_previews` preview infra).
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -141,7 +141,7 @@ this host (and the Traefik + `argos_edge` preview infra).
 | `ARGOS_PREVIEW_MAX_CONCURRENT` | `10` | Cap on concurrently running previews across all workspaces (`0` = unlimited; when exceeded, the oldest previews of other tasks are evicted). Each workspace also has its own *Parallel previews* limit. |
 | `ARGOS_PREVIEW_CPU_LIMIT` | `1.0` | Per-preview CPU limit (separate from the workspace limits). |
 | `ARGOS_PREVIEW_MEM_LIMIT` | `1g` | Per-preview memory limit. |
-| `ARGOS_PREVIEW_NETWORK` | `argos_edge` | External Docker network shared with Traefik (defined in `docker-compose.yml`). |
+| `ARGOS_PREVIEW_NETWORK` | `argos_previews` | External Docker network shared with Traefik (defined in `docker-compose.yml`). |
 | `ARGOS_PREVIEW_DEFAULT_IMAGE` | `argos-demo` | Built-in default demo runtime (php-fpm + nginx + node), used when a repo ships no `.argos/demo.*` contract. The PHP version and a content hash are appended (`argos-demo:8.5-<hash>`). |
 | `ARGOS_TRAEFIK_DIR` | `/data/traefik` | Shared volume where the manager writes one Traefik file-provider route per demo (Traefik mounts it read-only). |
 
@@ -149,7 +149,7 @@ this host (and the Traefik + `argos_edge` preview infra).
 
 Interactive workspaces (see [Workspaces](WORKSPACES.md)): one container
 per workspace and one per active task, running the workspace daemon and
-OpenVSCode Server on the `argos_ws` network. The editor is served at
+OpenVSCode Server on the `argos_workspaces` network. The editor is served at
 `code-<workspace>.<base_domain>`, a task's preview at
 `demo-<workspace>-<task>.<base_domain>`. Per-workspace limits (parallel
 sessions and previews, CPU, memory, cleanup) are set in the workspace settings
@@ -163,13 +163,40 @@ sessions and previews, CPU, memory, cleanup) are set in the workspace settings
 | `ARGOS_TASK_IDLE_MINUTES` | `30` | Remove a task's container after this many minutes without use; the next use starts it again. |
 | `ARGOS_WORKSPACE_CPUS` | `2` | Default CPU limit per container, workspace and task alike (a workspace can set its own). |
 | `ARGOS_WORKSPACE_MEMORY` | `4g` | Default memory limit per container, workspace and task alike (a workspace can set its own). |
-| `ARGOS_INTERNAL_URL` | `http://nginx` | Base URL the workspace daemon uses to reach the manager on `argos_ws`. |
-| `ARGOS_WORKSPACE_NETWORK` | `argos_ws` | Docker network shared by the manager and workspace containers. |
+| `ARGOS_INTERNAL_URL` | `http://nginx` | Base URL the workspace daemon uses to reach the manager on `argos_workspaces`. |
+| `ARGOS_WORKSPACE_NETWORK` | `argos_workspaces` | Docker network shared by the manager and workspace containers. |
 | `ARGOS_WORKSPACE_GATE_URL` | `http://nginx:80/_argos/workspace-gate` | forwardAuth target Traefik calls for `code-*` and `demo-*` hosts (membership check). |
 | `ARGOS_WORKSPACE_EDITOR_COOKIE_HOURS` | `12` | Lifetime of the access cookie on workspace hosts. |
 | `ARGOS_WORKSPACE_PR_SYNC_MINUTES` | `3` | How often the pull requests of open tasks (state, checks, reviews, conflicts) are re-read from the provider (`argos:tasks:sync-prs`). See [Pull Requests](PULL-REQUESTS.md#sync). |
 | `ARGOS_WORKSPACE_UPLOAD_MAX_MB` | `5` | Size limit per image attached to a task message (up to 5 images per message). |
 | `ARGOS_OPENVSCODE_VERSION` | `1.109.5` | OpenVSCode Server release baked into the workspace image. |
+
+### Network access
+
+Workspace, task and preview containers sit on internal Docker networks without
+a way out. The internet is reached through the `egress` service (Squid), which
+lets through only the hosts on its allowlist; other hosts, internal addresses
+and the Docker host stay closed. The list consists of
+
+- the built-in hosts: Claude, GitHub, GitLab.com, Bitbucket, Packagist, npm,
+  Yarn, PyPI, Open VSX and common web fonts,
+- the hosts of the workspaces' repositories, their private Composer registries
+  and the shared configurations,
+- the *Extra hosts* of each workspace (settings → Environment),
+- `ARGOS_EGRESS_ALLOW`.
+
+It is **one list for the whole installation**: a host one workspace names is
+open to all of them. A changed list takes effect within seconds, without a
+restart. `php artisan argos:egress:sync --show` prints it, and
+`docker compose logs egress` shows every request, refused ones as `TCP_DENIED`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ARGOS_EGRESS` | `allowlist` | `open` lets containers reach every public address; private and link-local ones stay closed unless the list names them. |
+| `ARGOS_EGRESS_ALLOW` | *(empty)* | More hosts for all workspaces, comma-separated: `mirror.example.com,*.example.org,git.example.net:8443`. |
+
+Programs have to speak HTTP(S) through `HTTP_PROXY` / `HTTPS_PROXY`. Git over
+SSH, raw TCP and DNS lookups of external names do not work inside the containers.
 
 ### Automatic tasks
 

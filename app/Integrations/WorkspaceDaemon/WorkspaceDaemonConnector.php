@@ -11,7 +11,7 @@ use Saloon\Traits\Plugins\AcceptsJson;
 use Saloon\Traits\Plugins\AlwaysThrowOnErrors;
 
 /**
- * Transport to one workspace daemon (`daemon/`) over the internal argos_ws
+ * Transport to one workspace daemon (`daemon/`) over the internal workspace
  * network. Pure transport: callers pass the base URL and bearer token.
  */
 class WorkspaceDaemonConnector extends Connector

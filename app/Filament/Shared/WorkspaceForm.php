@@ -21,6 +21,7 @@ use App\Services\OAuth\ConnectedAccountService;
 use App\Services\OAuth\TokenRefresher;
 use App\Services\Workspace\AutoSettings;
 use App\Services\Workspace\ConfigRepositoryService;
+use App\Services\Workspace\EgressPolicy;
 use App\Services\Workspace\Environment\EnvAudit;
 use App\Services\Workspace\WorkspaceException;
 use App\Services\Workspace\WorkspaceSetupService;
@@ -32,6 +33,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
@@ -542,6 +544,12 @@ final class WorkspaceForm
                     ->itemLabel(fn (array $state): ?string => $state['name'] ?? null)
                     ->collapsible()
                     ->defaultItems(0),
+
+                TagsInput::make('egress_hosts')
+                    ->label(__('workspace_form.fields.egress_hosts_label'))
+                    ->helperText(__('workspace_form.fields.egress_hosts_helper'))
+                    ->placeholder('api.example.com')
+                    ->nestedRecursiveRules(['string', 'max:253', 'regex:'.EgressPolicy::HOST_PATTERN]),
             ]);
     }
 

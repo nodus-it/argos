@@ -136,7 +136,7 @@ Eine Preview verlässt den Zustand **Live** durch
 | `ARGOS_PREVIEW_MAX_CONCURRENT` | `10` | Obergrenze gleichzeitig laufender Previews (`0` schaltet sie ab). |
 | `ARGOS_PREVIEW_BASE_DOMAIN` | abgeleitet aus `APP_URL` | Basis-Domain, unter der Previews ausgeliefert werden. |
 
-Previews brauchen einen Traefik-Edge mit dem gemeinsamen Netzwerk `argos_edge`
+Previews brauchen einen Traefik-Edge mit dem gemeinsamen Netzwerk `argos_previews`
 und eine Basis-Domain, die Wildcards unterstützt. Ohne diese Infrastruktur
 schaltest du sie mit `ARGOS_PREVIEW_ENABLED=false` ab. Alle Einstellungen:
 [Konfiguration](CONFIGURATION.md#live-previews).

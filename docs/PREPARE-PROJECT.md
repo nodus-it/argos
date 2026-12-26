@@ -299,7 +299,7 @@ branch):
 - **`.argos/demo.compose.yml`** — the Compose stack.
 
 On top of your compose, Argos layers an **override** (you don't write it) that
-mounts the worktree, joins the `argos_edge` network, injects `APP_URL` /
+mounts the worktree, joins the `argos_previews` network, injects `APP_URL` /
 `ASSET_URL` / a throwaway `APP_KEY` / a per-preview `SESSION_COOKIE` /
 `ARGOS_DEMO=1`, and caps CPU/memory.
 
@@ -341,7 +341,7 @@ compose file:
 - For the bundled runtime image use the placeholder `__ARGOS_DEMO_IMAGE__`;
   otherwise name your image.
 - Put your services on a **private** network, or leave out `networks:` so
-  they share the implicit `default` one. Argos adds `argos_edge` to the entry
+  they share the implicit `default` one. Argos adds `argos_previews` to the entry
   service and keeps it on `default`.
 - The entry service serves HTTP on the declared `entry.port`.
 - Do **not** cache config (`config:cache`) in the boot commands — Laravel must
@@ -360,7 +360,7 @@ compose file:
 
 ```yaml
 # Stack for the task preview. Argos layers an override on top
-# (worktree mount, argos_edge alias, APP_URL/APP_KEY, resource limits).
+# (worktree mount, argos_previews alias, APP_URL/APP_KEY, resource limits).
 # Do NOT add host ports: or Traefik labels.
 services:
   app:

@@ -25,7 +25,7 @@ class AuthenticateWorkspaceDaemon
 
     public function handle(Request $request, Closure $next): Response
     {
-        // Daemons talk to nginx directly on argos_ws. Anything that came in
+        // Daemons talk to nginx directly on the workspace network. Anything that came in
         // through the public Traefik entry carries X-Forwarded-Host — those
         // requests never get to see these endpoints.
         if ($request->headers->has('X-Forwarded-Host')) {

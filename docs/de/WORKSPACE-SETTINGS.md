@@ -134,6 +134,9 @@ Previews eingespeist:
   `packages.filamentphp.com`), **Username** (Standard `token`), **Token**
   (Pflicht). Argos baut daraus einen `COMPOSER_AUTH`-HTTP-Basic-Blob.
 - **Weitere Environment-Variablen** — **Name** (Pflicht) und **Wert**.
+- **Weitere Hosts** (nicht geheim) — Hosts, die die Container zusätzlich zu den
+  eingebauten erreichen dürfen; `*.example.com` schließt Subdomains ein. Sie
+  gelten für alle Workspaces, siehe [Netzzugang](CONFIGURATION.md#netzzugang).
 
 Regeln:
 

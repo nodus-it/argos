@@ -8,7 +8,7 @@ use App\Http\Middleware\AuthenticateWorkspaceDaemon;
 use Illuminate\Support\Facades\Route;
 
 /*
-| Internal endpoints for workspace daemons (argos_ws network). Stateless: no
+| Internal endpoints for workspace daemons (workspace network). Stateless: no
 | session, no CSRF. Every route authenticates with the workspace's daemon
 | token (or the task's) and is rate-limited per container.
 */

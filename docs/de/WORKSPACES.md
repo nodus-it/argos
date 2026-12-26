@@ -268,7 +268,7 @@ Commits, die nie gepusht wurden, gehen verloren.
 
 ## Sicherheit
 
-- Der Workspace-Daemon ist nur im internen Netz `argos_ws` und nur mit dem
+- Der Workspace-Daemon ist nur im internen Netz `argos_workspaces` und nur mit dem
   eigenen Token des Workspaces erreichbar. Datenbank und Redis von Argos sind
   nicht in diesem Netz.
 - Der Claude-Token der Person, der eine Aufgabe gehört, wird pro Session
@@ -287,8 +287,10 @@ Commits, die nie gepusht wurden, gehen verloren.
 - Claudes Datei-Werkzeuge arbeiten nur innerhalb des Ordners der Aufgabe (und
   `/tmp`) frei; außerhalb fragen sie nach Freigabe, in automatischen Aufgaben
   werden sie abgelehnt. Shell-Befehle werden nicht geprüft.
-- Die Container haben unbeschränkten Netzzugang, auch in dein internes Netz,
-  soweit der Docker-Host es erreicht.
+- Die Container erreichen das Internet nur über einen Proxy mit Positivliste;
+  dein internes Netz und der Docker-Host sind gesperrt. Siehe
+  [Netzzugang](CONFIGURATION.md#netzzugang). Auch über einen erlaubten Host
+  können Daten abfließen (etwa über eine öffentliche Git-Plattform).
 - Der Editor ist faktisch eine Shell in den Container: Nur Admins und
   Mitglieder kommen hinein (auch bei jeder Anfrage geprüft, über ein
   kurzlebiges Ticket, das auf dem Editor-Host gegen ein Cookie getauscht

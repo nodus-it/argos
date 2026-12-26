@@ -37,6 +37,7 @@ class WorkspaceProvisioner
         private readonly TraefikRouter $router,
         private readonly TaskSessionReconciler $sessions,
         private readonly TaskContainers $taskContainers,
+        private readonly EgressPolicy $egress,
     ) {}
 
     /**
@@ -48,11 +49,14 @@ class WorkspaceProvisioner
     public function boot(Workspace $workspace): void
     {
         try {
+            // First, so the proxy has it by the time the containers run.
+            $this->egress->sync();
             $resolved = $this->images->resolveForWorkspace($workspace, $workspace->setupRef());
             $image = $this->imageBuilder->ensure($resolved)['tag'];
 
             // They hold the previous image and settings; each starts again when its task is used.
             $this->taskContainers->stopAll($workspace);
+            $this->containers->remove($workspace);
             $this->containers->prepareVolumes($workspace);
             $sidecars = $this->sidecars->startForWorkspace($workspace);
             $this->containers->run($workspace, $image, $sidecars);

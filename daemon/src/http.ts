@@ -142,7 +142,7 @@ const oneshotSchema = z.object({
 /**
  * The daemon's command API (manager → daemon). Every route requires the
  * workspace's bearer token; the daemon is only reachable on the internal
- * `argos_ws` network.
+ * workspace network.
  */
 export function buildApp(deps: AppDependencies): { app: FastifyInstance; sessions: Map<string, TaskSession> } {
     const app = Fastify({ logger: false, bodyLimit: 40 * 1024 * 1024 });

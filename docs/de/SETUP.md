@@ -335,8 +335,10 @@ hinterlegen und eine Aufgabe starten.
 [Workspaces](WORKSPACES.md) brauchen zusätzlich zum oben beschriebenen Stack:
 
 - den Dienst `reverb` (Live-Updates; Teil der Compose-Datei),
-- das Docker-Netz `argos_ws` (legt Compose an) — Workspace-Container, Manager,
+- das Docker-Netz `argos_workspaces` (legt Compose an) — Workspace-Container, Manager,
   nginx und Traefik teilen es; db und Redis nicht,
+- den Dienst `egress`, den einzigen Weg der Container ins Internet (siehe
+  [Netzzugang](CONFIGURATION.md#netzzugang)),
 - Wildcard-DNS für `code-<workspace>.<base-domain>` und
   `demo-<workspace>-<task>.<base-domain>` (dieselbe Basisdomain wie die
   Previews).

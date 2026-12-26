@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Demo;
 
+use App\Services\Workspace\EgressPolicy;
 use App\Services\Workspace\Environment\EnvironmentResolver;
 use Illuminate\Encryption\Encrypter;
 use Symfony\Component\Yaml\Yaml;
@@ -22,13 +23,13 @@ class DemoComposeBuilder
      * Generate the compose override. Deliberately carries NO Traefik
      * labels — routing is done via the file provider, not the docker provider.
      *
-     * @param  array{service: string, port: int, workspace_mount: string}  $entry
+     * @param  array{service: string, port: int, workspace_mount: string, peers?: list<string>}  $entry  peers: the preview's services
      * @param  string  $demoUrl  the public URL (incl. external port) the demo is
      *                           reachable under, from TraefikRouter::urlForSlug()
      */
     public function buildOverrideYaml(DemoTarget $target, string $slug, array $entry, string $demoUrl): string
     {
-        $network = (string) config('argos.preview.network', 'argos_edge');
+        $network = (string) config('argos.preview.network');
 
         // Project-level secrets (COMPOSER_AUTH for private registries, DB creds,
         // API keys, …) so the demo's `composer install` + boot see the same env
@@ -46,7 +47,7 @@ class DemoComposeBuilder
                     // on :80 and fails. Pin the full external URL so asset()/
                     // url()/Vite emit reachable links. (Harmless for non-Laravel
                     // contracts — they ignore these env vars.)
-                    'environment' => array_merge($projectEnv, [
+                    'environment' => array_merge($projectEnv, app(EgressPolicy::class)->proxyEnv($entry['peers'] ?? []), [
                         'APP_URL' => $demoUrl,
                         'ASSET_URL' => $demoUrl,
                         // Inject a throwaway app key so Laravel boots even when

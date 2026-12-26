@@ -98,7 +98,9 @@ class WorkspaceDockerTest extends TestCase
         $env = $this->envOf($cmd);
 
         $this->assertStringContainsString('--name argos-ws-login', $joined);
-        $this->assertStringContainsString('--network argos_ws', $joined);
+        $this->assertStringContainsString('--network argos_workspaces', $joined);
+        $this->assertSame('http://egress:3128', $env['HTTPS_PROXY']);
+        $this->assertSame('localhost,127.0.0.1,::1,nginx', $env['NO_PROXY']);
         $this->assertStringContainsString('--label argos.workspace=login', $joined);
         $this->assertStringContainsString('--cpus 3 --memory 6g', $joined);
         // Everything but the task folders.
@@ -256,7 +258,7 @@ class WorkspaceDockerTest extends TestCase
         $this->assertStringContainsString('--label argos.workspace=login', $joined);
         $this->assertSame('ws_login_svc', $sidecars->network);
         $this->assertSame('db', $sidecars->env['DB_HOST']);
-        $this->assertTrue(collect($manager->commands)->contains(fn (array $c): bool => array_slice($c, 0, 3) === ['docker', 'network', 'create']));
+        $this->assertTrue(collect($manager->commands)->contains(fn (array $c): bool => array_slice($c, 0, 4) === ['docker', 'network', 'create', '--internal']));
     }
 
     public function test_purge_removes_sidecar_data_and_network_by_slug(): void

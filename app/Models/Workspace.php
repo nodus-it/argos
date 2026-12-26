@@ -60,6 +60,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property int $max_previews
  * @property string|null $config_repository
  * @property CommitMode $commit_mode
+ * @property list<string>|null $egress_hosts
  * @property string|null $cpu_limit
  * @property int|null $memory_limit_mb
  * @property int $cleanup_after_days
@@ -111,6 +112,7 @@ class Workspace extends Model implements HasApiTokensContract
         'worker_env',
         'worker_services',
         'worker_service_config',
+        'egress_hosts',
         'config_repository',
         'commit_mode',
         'live_demo_enabled',
@@ -151,6 +153,7 @@ class Workspace extends Model implements HasApiTokensContract
             'worker_env' => 'encrypted:array',
             'worker_services' => 'array',
             'worker_service_config' => 'array',
+            'egress_hosts' => 'array',
             'commit_mode' => CommitMode::class,
             'live_demo_enabled' => 'boolean',
             'max_sessions' => 'integer',

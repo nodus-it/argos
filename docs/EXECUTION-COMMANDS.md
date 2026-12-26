@@ -52,7 +52,7 @@ gate helpers) plus the workspace daemon and OpenVSCode Server. The container
 runs as the non-root user `agent` (uid 1000) and has **no Docker socket**.
 
 ```
-docker run -d --name argos-ws-<slug> --hostname argos-ws-<slug> --network argos_ws \
+docker run -d --name argos-ws-<slug> --hostname argos-ws-<slug> --network argos_workspaces \
   --restart unless-stopped --label argos.workspace=<slug> \
   --cpus <workspace cpu_limit | argos.workspaces.cpus> \
   --memory <workspace memory_limit_mb | argos.workspaces.memory> \
@@ -65,6 +65,7 @@ docker run -d --name argos-ws-<slug> --hostname argos-ws-<slug> --network argos_
   -e ARGOS_DAEMON_TOKEN=… -e ARGOS_EVENTS_URL=… -e ARGOS_REPO_CREDENTIAL_URL=… \
   -e ARGOS_DAEMON_PORT=7777 -e ARGOS_EDITOR_PORT=3000 \
   -e APP_KEY=<fixed dummy> \
+  -e HTTP_PROXY=http://egress:3128 -e HTTPS_PROXY=… -e NO_PROXY=… -e NODE_USE_ENV_PROXY=1 \
   [DB_HOST/REDIS_HOST… when backing services are on] \
   [workspace env: COMPOSER_AUTH + the workspace's custom secrets] \
   <workspace-image>
@@ -237,7 +238,7 @@ docker compose -p <slug> \
 The **override** (`override.yml`, generated per demo by `DemoComposeBuilder`)
 carries no host `ports:` and no Traefik labels — routing is via the file
 provider. It mounts the task's worktree at the contract's
-`workspace_mount`, joins the shared `argos_edge` network under the demo alias,
+`workspace_mount`, joins the shared `argos_previews` network under the demo alias,
 pins `APP_URL`/`ASSET_URL` to the public URL, injects a throwaway `APP_KEY` and
 a per-demo `SESSION_COOKIE`, sets `ARGOS_DEMO=1`, and caps CPU/memory from
 `argos.preview.*`.

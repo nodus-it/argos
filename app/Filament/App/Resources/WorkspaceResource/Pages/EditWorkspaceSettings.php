@@ -51,7 +51,7 @@ class EditWorkspaceSettings extends EditRecord
         'data' => ['name', 'branch_pattern', 'default_branch'],
         // The token itself is never filled into the browser.
         'access' => ['auth_method', 'connected_account_id'],
-        'environment' => ['worker_source', 'worker_stack_id', 'worker_services', 'worker_service_config', 'live_demo_enabled', 'composer_registries', 'worker_env'],
+        'environment' => ['worker_source', 'worker_stack_id', 'worker_services', 'worker_service_config', 'live_demo_enabled', 'composer_registries', 'worker_env', 'egress_hosts'],
         'resources' => ['max_sessions', 'max_previews', 'cpu_limit', 'memory_limit_mb', 'cleanup_after_days'],
         'automation' => ['config_repository', 'commit_mode', 'automation_user_id', 'auto_settings'],
     ];
